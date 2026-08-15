@@ -1,0 +1,1287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no">
+<title>Jalal Numbers</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#0A2624;
+    --felt:#0F4A40;
+    --felt-2:#0C3B33;
+    --felt-line: rgba(228,195,119,0.18);
+    --gold:#C9A24B;
+    --gold-bright:#E8C877;
+    --cream:#F4ECDC;
+    --cream-dim:#D9CDAE;
+    --card-ink:#241E14;
+    --danger:#B34B36;
+    --danger-bright:#D8694E;
+    --ok:#5E9E7E;
+    --shadow: 0 10px 30px rgba(0,0,0,0.45);
+    --radius: 14px;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:
+      radial-gradient(1200px 700px at 50% -10%, #123f36 0%, var(--ink) 62%),
+      var(--ink);
+    color:var(--cream);
+    font-family:'Inter',sans-serif;
+    min-height:100vh;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    padding: 14px 12px 40px;
+    overflow-x:hidden;
+  }
+  .star-defs{position:absolute;width:0;height:0;overflow:hidden;}
+
+  /* ---------- Header ---------- */
+  header{
+    width:100%;
+    max-width:720px;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:10px;
+    margin-bottom:10px;
+  }
+  .brand{
+    display:flex;
+    align-items:center;
+    gap:10px;
+  }
+  .brand svg{width:26px;height:26px;fill:var(--gold-bright);flex:none;}
+  .brand h1{
+    font-family:'Cinzel',serif;
+    font-weight:700;
+    letter-spacing:2px;
+    font-size:clamp(18px,4.4vw,26px);
+    margin:0;
+    color:var(--gold-bright);
+    text-shadow:0 2px 10px rgba(0,0,0,0.5);
+  }
+  .brand h1 span{color:var(--cream);}
+  .header-right{display:flex;align-items:center;gap:8px;}
+  .pill{
+    background:rgba(228,195,119,0.1);
+    border:1px solid var(--felt-line);
+    border-radius:999px;
+    padding:6px 12px;
+    font-size:12.5px;
+    color:var(--cream-dim);
+    white-space:nowrap;
+  }
+  .iconbtn{
+    background:rgba(228,195,119,0.1);
+    border:1px solid var(--felt-line);
+    color:var(--gold-bright);
+    width:34px;height:34px;border-radius:50%;
+    font-family:'Cinzel',serif;font-weight:600;font-size:15px;
+    cursor:pointer;display:flex;align-items:center;justify-content:center;
+    transition:.15s;
+  }
+  .iconbtn:hover{background:rgba(228,195,119,0.22);}
+
+  /* ---------- Table ---------- */
+  .table{
+    width:100%;
+    max-width:720px;
+    background:
+      radial-gradient(500px 260px at 50% 0%, var(--felt) 0%, var(--felt-2) 75%);
+    border:1px solid var(--felt-line);
+    border-radius:22px;
+    box-shadow: var(--shadow), inset 0 0 60px rgba(0,0,0,0.35);
+    padding:18px 16px 20px;
+    position:relative;
+    overflow:hidden;
+  }
+  .table::before{
+    content:"";
+    position:absolute; inset:0;
+    background-image: radial-gradient(circle at 12% 8%, var(--felt-line) 0, transparent 40%),
+                       radial-gradient(circle at 88% 92%, var(--felt-line) 0, transparent 40%);
+    pointer-events:none;
+  }
+  .zone{
+    position:relative;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:8px;
+  }
+  .player-label{
+    display:flex;align-items:center;gap:8px;
+    font-family:'Cinzel',serif;
+    font-size:13px;letter-spacing:1.5px;
+    color:var(--cream-dim);
+    text-transform:uppercase;
+  }
+  .player-label b{color:var(--gold-bright);font-weight:600;}
+  .score-tag{
+    font-family:'Space Grotesk',sans-serif;
+    font-size:12px;
+    background:rgba(0,0,0,0.25);
+    border:1px solid var(--felt-line);
+    padding:2px 8px;border-radius:999px;
+    color:var(--cream);
+  }
+  .turn-dot{
+    width:8px;height:8px;border-radius:50%;
+    background:var(--gold-bright);
+    box-shadow:0 0 8px var(--gold-bright);
+    display:none;
+  }
+  .turn-dot.active{display:inline-block;}
+
+  .grid-cards{
+    display:grid;
+    grid-template-columns:repeat(2, clamp(52px,15vw,72px));
+    gap:8px;
+    justify-content:center;
+    min-height:10px;
+  }
+  .card-slot{
+    width:clamp(52px,15vw,72px);
+    height:clamp(74px,21vw,100px);
+    perspective:600px;
+    cursor:default;
+  }
+  .card{
+    width:100%;height:100%;
+    position:relative;
+    transform-style:preserve-3d;
+    transition:transform .5s cubic-bezier(.4,.2,.2,1);
+    border-radius:9px;
+  }
+  .card.flipped{transform:rotateY(180deg);}
+  .card-face{
+    position:absolute;inset:0;
+    border-radius:9px;
+    backface-visibility:hidden;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    box-shadow:0 4px 10px rgba(0,0,0,0.35);
+  }
+  .card-back{
+    background:linear-gradient(160deg,#12564A,#0A332B);
+    border:1.5px solid var(--gold);
+  }
+  .card-back svg{width:46%;height:46%;fill:var(--gold);opacity:.85;}
+  .card-front{
+    background:linear-gradient(160deg,var(--cream),#e9dfc6);
+    border:1.5px solid var(--gold);
+    transform:rotateY(180deg);
+    color:var(--card-ink);
+    padding:4px;
+  }
+  .card-front .rank{
+    font-family:'Space Grotesk',sans-serif;
+    font-weight:700;
+    font-size:clamp(20px,6.2vw,28px);
+    line-height:1;
+  }
+  .card-front .power-label{
+    font-size:8.5px;
+    letter-spacing:.5px;
+    font-family:'Inter',sans-serif;
+    font-weight:700;
+    text-transform:uppercase;
+    color:var(--danger);
+    margin-top:3px;
+    text-align:center;
+  }
+  .card-slot.selectable .card-back,
+  .card-slot.selectable .card-front{
+    border-color:var(--gold-bright);
+    box-shadow:0 0 0 2px var(--gold-bright), 0 6px 14px rgba(0,0,0,.4);
+    cursor:pointer;
+  }
+  .card-slot.selectable{animation: pulseSlot 1.4s infinite ease-in-out;}
+  @keyframes pulseSlot{
+    0%,100%{filter:brightness(1);}
+    50%{filter:brightness(1.18);}
+  }
+  .card-slot.flash .card-back{box-shadow:0 0 0 3px var(--gold-bright);}
+
+  .empty-slot-hint{
+    grid-column:1/-1;
+    font-size:12px;color:var(--cream-dim);opacity:.7;
+    padding:6px 0;
+  }
+
+  /* ---------- Middle piles ---------- */
+  .middle-row{
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:22px;
+    margin:14px 0;
+    position:relative;
+  }
+  .pile{
+    display:flex;flex-direction:column;align-items:center;gap:6px;
+  }
+  .pile-label{
+    font-size:10.5px;letter-spacing:1px;text-transform:uppercase;
+    color:var(--cream-dim);
+  }
+  .pile .card-slot{cursor:pointer;}
+  .pile .card-slot.disabled{opacity:.45;cursor:not-allowed;animation:none;}
+  .deck-count{
+    position:absolute;
+    bottom:-4px;right:-8px;
+    background:var(--gold);
+    color:#231a08;
+    font-size:10px;font-weight:700;
+    border-radius:999px;
+    padding:1px 6px;
+  }
+
+  .center-info{
+    text-align:center;
+    min-height:20px;
+    font-size:13px;
+    color:var(--gold-bright);
+    font-weight:600;
+    margin-bottom:4px;
+  }
+
+  /* ---------- Controls ---------- */
+  .controls{
+    display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:10px;
+  }
+  button.action{
+    font-family:'Inter',sans-serif;
+    font-weight:600;
+    font-size:13.5px;
+    padding:9px 16px;
+    border-radius:999px;
+    border:1px solid var(--gold);
+    background:rgba(201,162,75,0.12);
+    color:var(--gold-bright);
+    cursor:pointer;
+    transition:.15s;
+  }
+  button.action:hover:not(:disabled){background:rgba(201,162,75,0.28);}
+  button.action:disabled{opacity:.35;cursor:not-allowed;}
+  button.action.primary{background:var(--gold);color:#231a08;}
+  button.action.primary:hover:not(:disabled){background:var(--gold-bright);}
+  button.action.danger{border-color:var(--danger);color:var(--danger-bright);background:rgba(179,75,54,0.12);}
+  button.action.danger:hover:not(:disabled){background:rgba(179,75,54,0.28);}
+  button.action.ghost{background:transparent;border-color:var(--felt-line);color:var(--cream-dim);}
+
+  /* ---------- Log ---------- */
+  .log-wrap{
+    width:100%;max-width:720px;margin-top:14px;
+  }
+  .log-header{
+    display:flex;align-items:center;justify-content:space-between;
+    font-family:'Cinzel',serif;
+    font-size:12px;letter-spacing:1.5px;text-transform:uppercase;
+    color:var(--cream-dim);
+    padding:0 4px 6px;
+  }
+  .log{
+    background:rgba(0,0,0,0.25);
+    border:1px solid var(--felt-line);
+    border-radius:12px;
+    padding:10px 14px;
+    max-height:120px;
+    overflow-y:auto;
+    font-size:12.5px;
+    line-height:1.7;
+    color:var(--cream-dim);
+  }
+  .log div:last-child{color:var(--cream);}
+
+  /* ---------- Overlays ---------- */
+  .overlay{
+    position:fixed;inset:0;
+    background:rgba(5,15,13,0.82);
+    backdrop-filter:blur(3px);
+    display:flex;align-items:center;justify-content:center;
+    z-index:50;
+    padding:18px;
+  }
+  .modal{
+    background:linear-gradient(160deg,#12463D,#0A2E27);
+    border:1px solid var(--gold);
+    border-radius:18px;
+    padding:26px 24px;
+    max-width:440px;width:100%;
+    box-shadow:var(--shadow);
+    text-align:center;
+  }
+  .modal h2{
+    font-family:'Cinzel',serif;color:var(--gold-bright);
+    letter-spacing:1.5px;margin:0 0 6px;font-size:22px;
+  }
+  .modal p{color:var(--cream-dim);font-size:14px;line-height:1.6;}
+  .modal .big-num{
+    font-family:'Space Grotesk',sans-serif;font-size:40px;color:var(--gold-bright);font-weight:700;margin:6px 0;
+  }
+  .rules-modal{max-width:520px;text-align:left;max-height:82vh;overflow-y:auto;}
+  .rules-modal h3{color:var(--gold-bright);font-family:'Cinzel',serif;font-size:14px;margin:14px 0 4px;letter-spacing:1px;}
+  .rules-modal p, .rules-modal li{color:var(--cream-dim);font-size:13px;line-height:1.6;}
+  .rules-modal ul{margin:4px 0;padding-left:18px;}
+
+  .reveal-grid{display:flex;justify-content:center;gap:22px;margin:14px 0;flex-wrap:wrap;}
+  .reveal-col{display:flex;flex-direction:column;align-items:center;gap:8px;}
+  .reveal-col .name{font-family:'Cinzel',serif;font-size:12px;letter-spacing:1px;color:var(--cream-dim);text-transform:uppercase;}
+  .reveal-col .sum{font-family:'Space Grotesk',sans-serif;font-size:26px;font-weight:700;color:var(--gold-bright);}
+  .reveal-col .sum.penalty{color:var(--danger-bright);}
+  .winner-banner{
+    font-family:'Cinzel',serif;color:var(--gold-bright);font-size:17px;margin:10px 0;letter-spacing:.5px;
+  }
+
+  .start-screen .brand2{display:flex;justify-content:center;margin-bottom:6px;}
+  .start-screen .brand2 svg{width:52px;height:52px;fill:var(--gold-bright);}
+
+  footer.credit{
+    margin-top:16px;color:var(--cream-dim);opacity:.55;font-size:11px;text-align:center;
+  }
+
+  @media (max-width:420px){
+    .middle-row{gap:14px;}
+    .brand h1{letter-spacing:1px;}
+  }
+</style>
+</head>
+<body>
+
+<svg class="star-defs"><defs>
+  <symbol id="star8" viewBox="0 0 100 100">
+    <path d="M50 2 L61 32 L92 22 L70 46 L98 50 L70 54 L92 78 L61 68 L50 98 L39 68 L8 78 L30 54 L2 50 L30 46 L8 22 L39 32 Z"/>
+  </symbol>
+</defs></svg>
+
+<header>
+  <div class="brand">
+    <svg viewBox="0 0 100 100"><use href="#star8"/></svg>
+    <h1>JALAL <span>NUMBERS</span></h1>
+  </div>
+  <div class="header-right">
+    <div class="pill" id="roundPill">Round 1</div>
+    <button class="iconbtn" id="helpBtn" title="How to play">?</button>
+  </div>
+</header>
+
+<div class="table" id="table">
+  <!-- Opponent zone -->
+  <div class="zone">
+    <div class="player-label">
+      <span class="turn-dot" id="aiTurnDot"></span>
+      <b>AI Opponent</b>
+      <span class="score-tag" id="aiScoreTag">Total: 0</span>
+    </div>
+    <div class="grid-cards" id="aiGrid"></div>
+  </div>
+
+  <!-- Middle -->
+  <div class="middle-row">
+    <div class="pile">
+      <div class="pile-label">Draw Pile</div>
+      <div style="position:relative;">
+        <div class="card-slot" id="drawPileSlot">
+          <div class="card"><div class="card-face card-back"><svg viewBox="0 0 100 100"><use href="#star8"/></svg></div></div>
+        </div>
+        <div class="deck-count" id="deckCount">0</div>
+      </div>
+    </div>
+    <div class="pile">
+      <div class="pile-label">Discard</div>
+      <div class="card-slot" id="discardPileSlot">
+        <div class="card flipped">
+          <div class="card-face card-back"><svg viewBox="0 0 100 100"><use href="#star8"/></svg></div>
+          <div class="card-face card-front"><div class="rank" id="discardRank"></div><div class="power-label" id="discardPower"></div></div>
+        </div>
+      </div>
+    </div>
+    <div class="pile">
+      <div class="pile-label">Drawn Card</div>
+      <div class="card-slot" id="drawnSlot" style="visibility:hidden;">
+        <div class="card flipped">
+          <div class="card-face card-back"><svg viewBox="0 0 100 100"><use href="#star8"/></svg></div>
+          <div class="card-face card-front"><div class="rank" id="drawnRank"></div><div class="power-label" id="drawnPower"></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="center-info" id="centerInfo"></div>
+
+  <div class="controls" id="controls"></div>
+
+  <!-- Player zone -->
+  <div class="zone" style="margin-top:16px;">
+    <div class="grid-cards" id="humanGrid"></div>
+    <div class="player-label">
+      <span class="turn-dot" id="humanTurnDot"></span>
+      <b>You</b>
+      <span class="score-tag" id="humanScoreTag">Total: 0</span>
+    </div>
+  </div>
+</div>
+
+<div class="log-wrap">
+  <div class="log-header"><span>Table Log</span><span id="phaseTag" style="color:var(--gold-bright);"></span></div>
+  <div class="log" id="log"></div>
+</div>
+
+<footer class="credit">Jalal Numbers &mdash; a memory &amp; deduction card game</footer>
+
+<div id="overlayRoot"></div>
+
+<script>
+(function(){
+"use strict";
+
+/* ============ CONFIG ============ */
+const MAX_GRID = 6;
+const CALL_TARGET = 100;
+const ESTIMATE = 7;
+const POWER_LABELS = {7:"Self-Peek",8:"Self-Peek",9:"Spy",10:"Spy",11:"Trash",12:"Blind Swap",13:"Give"};
+
+/* ============ STATE ============ */
+let S = null; // main game state
+let idCounter = 0;
+
+function newCardId(){ return "c"+(idCounter++); }
+
+function buildDeck(){
+  const counts = [
+    [1,4],[2,4],[3,4],[4,4],[5,4],[6,4],
+    [7,4],[8,4],[9,4],[10,4],
+    [11,4],[12,4],[13,3]
+  ];
+  let deck = [];
+  counts.forEach(([rank,n])=>{
+    for(let i=0;i<n;i++) deck.push({id:newCardId(), rank});
+  });
+  return shuffle(deck);
+}
+function shuffle(arr){
+  for(let i=arr.length-1;i>0;i--){
+    const j = Math.floor(Math.random()*(i+1));
+    [arr[i],arr[j]]=[arr[j],arr[i]];
+  }
+  return arr;
+}
+function isPower(rank){ return rank>=7 && rank<=13; }
+function gridSum(grid){ return grid.reduce((s,c)=>s+c.rank,0); }
+
+/* ============ GAME LIFECYCLE ============ */
+function initMatch(){
+  S = {
+    cumulative:[0,0],
+    round:1,
+    view:'start'
+  };
+  render();
+}
+
+function startRound(){
+  const deck = buildDeck();
+  const humanGrid = [deck.pop(),deck.pop(),deck.pop(),deck.pop()];
+  const aiGrid = [deck.pop(),deck.pop(),deck.pop(),deck.pop()];
+  const discard = [deck.pop()];
+
+  S.deck = deck;
+  S.discard = discard;
+  S.players = [
+    {name:"You", isHuman:true, grid:humanGrid},
+    {name:"AI Opponent", isHuman:false, grid:aiGrid}
+  ];
+  S.aiKnownOwnIds = new Set([aiGrid[2].id, aiGrid[3].id]); // bottom two peeked
+  S.aiKnownOppIds = new Set();
+  S.turnCount = 0;
+  S.current = 0;
+  S.hasDrawnThisTurn = false;
+  S.drawn = null;        // {card, source: 'deck'|'discard'}
+  S.pendingPower = null; // {rank, need:[...], picks:[]}
+  S.matchMode = false;
+  S.callerIndex = null;
+  S.finalTurnFor = null; // index of player who must take the single final turn
+  S.log = [];
+  S.view = 'peek';
+
+  render();
+  runPeekPhase();
+}
+
+function pushLog(msg){
+  S.log.push(msg);
+  if(S.log.length>60) S.log.shift();
+  const logEl = document.getElementById('log');
+  logEl.innerHTML = S.log.map(m=>`<div>${m}</div>`).join('');
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+function runPeekPhase(){
+  render();
+  let remaining = 5;
+  const tick = ()=>{
+    setPeekOverlay(remaining);
+    if(remaining<=0){
+      clearOverlay();
+      S.view='playing';
+      pushLog("Round "+S.round+" begins. You drew your opening hand.");
+      render();
+      startTurn(0);
+      return;
+    }
+    remaining--;
+    setTimeout(tick,1000);
+  };
+  tick();
+}
+
+function startTurn(playerIdx){
+  S.current = playerIdx;
+  S.hasDrawnThisTurn = false;
+  S.drawn = null;
+  S.pendingPower = null;
+  S.matchMode = false;
+  render();
+  if(!S.players[playerIdx].isHuman){
+    setTimeout(aiTakeTurn, 750);
+  }
+}
+
+/* ============ DECK / DISCARD HELPERS ============ */
+function drawFromDeck(){
+  if(S.deck.length===0) reshuffle();
+  return S.deck.pop();
+}
+function reshuffle(){
+  if(S.discard.length<=1){ return; } // nothing to reshuffle
+  const top = S.discard.pop();
+  S.deck = shuffle(S.discard);
+  S.discard = [top];
+  pushLog("Draw pile was empty — the discard pile was reshuffled.");
+}
+function toDiscard(card){
+  S.discard.push(card);
+}
+
+/* ============ TURN ENDING / ROUND FLOW ============ */
+function endTurn(){
+  S.turnCount++;
+  // If this turn was the designated final turn, go straight to reveal
+  if(S.finalTurnFor === S.current){
+    triggerReveal();
+    return;
+  }
+  const next = S.current===0?1:0;
+  startTurn(next);
+}
+
+function callJalal(playerIdx){
+  S.callerIndex = playerIdx;
+  const otherIdx = playerIdx===0?1:0;
+  S.finalTurnFor = otherIdx;
+  pushLog(`${S.players[playerIdx].name} calls <b style="color:var(--gold-bright)">JALAL!</b> ${S.players[otherIdx].name} gets one final turn.`);
+  render();
+  startTurn(otherIdx);
+}
+
+function triggerReveal(){
+  S.view = 'reveal';
+  S.players.forEach(p=>{});
+  let sums = S.players.map(p=>gridSum(p.grid));
+  let penalty = [false,false];
+  if(S.callerIndex!==null){
+    const c = S.callerIndex, o = c===0?1:0;
+    if(!(sums[c] < sums[o])){ // caller must be strictly lowest
+      sums[c] = sums[c]*2;
+      penalty[c] = true;
+    }
+  }
+  S.roundSums = sums;
+  S.roundPenalty = penalty;
+  S.cumulative[0]+=sums[0];
+  S.cumulative[1]+=sums[1];
+
+  let roundWinnerIdx = sums[0]<=sums[1]?0:1;
+  if(sums[0]===sums[1]) roundWinnerIdx = -1;
+  S.roundWinnerIdx = roundWinnerIdx;
+
+  const c = S.callerIndex;
+  if(c!==null){
+    if(penalty[c]) pushLog(`${S.players[c].name} called Jalal but did NOT have the lowest sum — double penalty applied!`);
+    else pushLog(`${S.players[c].name} called Jalal and had the lowest sum — safe!`);
+  }
+  render();
+}
+
+function proceedAfterReveal(){
+  if(S.cumulative[0]>=CALL_TARGET || S.cumulative[1]>=CALL_TARGET){
+    S.view='gameover';
+    render();
+  } else {
+    S.round++;
+    startRound();
+  }
+}
+
+/* ============ AI CARD KNOWLEDGE HELPERS ============ */
+function aiValue(card, isOwn){
+  const known = isOwn ? S.aiKnownOwnIds.has(card.id) : S.aiKnownOppIds.has(card.id);
+  return known ? card.rank : ESTIMATE;
+}
+function aiWorstSlot(grid, isOwn){
+  let idx=0,val=-1;
+  grid.forEach((c,i)=>{ const v=aiValue(c,isOwn); if(v>val){val=v;idx=i;} });
+  return idx;
+}
+function aiFirstUnknownSlot(grid, isOwn){
+  const set = isOwn?S.aiKnownOwnIds:S.aiKnownOppIds;
+  for(let i=0;i<grid.length;i++) if(!set.has(grid[i].id)) return i;
+  return 0;
+}
+function aiKnownFraction(){
+  const grid = S.players[1].grid;
+  if(grid.length===0) return 1;
+  let k=0;
+  grid.forEach(c=>{ if(S.aiKnownOwnIds.has(c.id)) k++; });
+  return k/grid.length;
+}
+function aiEstimatedSum(){
+  const grid = S.players[1].grid;
+  return grid.reduce((s,c)=>s+aiValue(c,true),0);
+}
+
+/* ============ AI TURN LOGIC ============ */
+function aiTakeTurn(){
+  const ai = S.players[1];
+  const human = S.players[0];
+
+  // 1. Consider calling Jalal (not allowed if this is a forced final turn)
+  if(S.finalTurnFor !== 1){
+    const estSum = aiEstimatedSum();
+    const knownFrac = aiKnownFraction();
+    const threshold = Math.max(6, ai.grid.length*3);
+    if(S.turnCount>=3 && knownFrac>=0.65 && estSum<=threshold){
+      pushLog(`AI Opponent calls <b style="color:var(--gold-bright)">JALAL!</b>`);
+      render();
+      setTimeout(()=>callJalal(1), 500);
+      return;
+    }
+  }
+
+  // 2. Decide draw source
+  const discardTop = S.discard[S.discard.length-1];
+  const worstIdx = aiWorstSlot(ai.grid,true);
+  const worstVal = ai.grid.length? aiValue(ai.grid[worstIdx],true) : 99;
+  const discardIsGood = ai.grid.length>0 && (discardTop.rank<=3 || discardTop.rank < worstVal-1);
+
+  if(discardIsGood){
+    setTimeout(()=>{
+      const card = S.discard.pop();
+      pushLog(`AI Opponent takes the <b>${card.rank}</b> from the discard pile.`);
+      aiSwapInto(worstIdx, card, true);
+      finishAiTurn();
+    }, 600);
+    return;
+  }
+
+  // 3. Draw from deck
+  setTimeout(()=>{
+    const card = drawFromDeck();
+    pushLog(`AI Opponent draws from the deck.`);
+
+    // 3a. Check for a known match
+    let matchIdx = -1;
+    ai.grid.forEach((c,i)=>{
+      if(matchIdx===-1 && S.aiKnownOwnIds.has(c.id) && c.rank===card.rank) matchIdx = i;
+    });
+    if(matchIdx!==-1){
+      setTimeout(()=>{
+        pushLog(`AI Opponent recognizes a match and discards two cards!`);
+        ai.grid.splice(matchIdx,1);
+        toDiscard(card);
+        render();
+        finishAiTurn();
+      },600);
+      return;
+    }
+
+    // 3b. Power card
+    if(isPower(card.rank)){
+      setTimeout(()=>{
+        toDiscard(card);
+        aiUsePower(card.rank);
+        render();
+        finishAiTurn();
+      },600);
+      return;
+    }
+
+    // 3c. Regular card: swap if improvement, else discard
+    const wIdx = aiWorstSlot(ai.grid,true);
+    const wVal = ai.grid.length? aiValue(ai.grid[wIdx],true) : 99;
+    if(ai.grid.length===0 || card.rank < wVal){
+      setTimeout(()=>{
+        pushLog(`AI Opponent swaps the drawn card into their grid.`);
+        aiSwapInto(wIdx, card, true);
+        finishAiTurn();
+      },600);
+    } else {
+      setTimeout(()=>{
+        pushLog(`AI Opponent discards the drawn card.`);
+        toDiscard(card);
+        render();
+        finishAiTurn();
+      },600);
+    }
+  }, 650);
+}
+
+function aiSwapInto(idx, newCard, known){
+  const ai = S.players[1];
+  if(ai.grid.length===0){
+    ai.grid.push(newCard);
+  } else {
+    const old = ai.grid[idx];
+    toDiscard(old);
+    ai.grid[idx]=newCard;
+  }
+  if(known) S.aiKnownOwnIds.add(newCard.id);
+  render();
+}
+
+function aiUsePower(rank){
+  const ai = S.players[1];
+  const human = S.players[0];
+  if(rank===7||rank===8){
+    if(ai.grid.length===0) return;
+    const idx = aiFirstUnknownSlot(ai.grid,true);
+    S.aiKnownOwnIds.add(ai.grid[idx].id);
+    pushLog(`AI Opponent peeks at one of their own cards.`);
+  } else if(rank===9||rank===10){
+    if(human.grid.length===0) return;
+    const idx = aiFirstUnknownSlot(human.grid,false);
+    S.aiKnownOppIds.add(human.grid[idx].id);
+    pushLog(`AI Opponent spies on one of your cards.`);
+  } else if(rank===11){
+    if(ai.grid.length===0) return;
+    const idx = aiWorstSlot(ai.grid,true);
+    pushLog(`AI Opponent trashes one of their own cards, shrinking their grid.`);
+    ai.grid.splice(idx,1);
+  } else if(rank===12){
+    if(ai.grid.length===0 || human.grid.length===0) return;
+    const aIdx = aiWorstSlot(ai.grid,true);
+    // prefer a known-low opponent slot if any
+    let hIdx = 0, bestVal = 99;
+    human.grid.forEach((c,i)=>{
+      const v = S.aiKnownOppIds.has(c.id) ? c.rank : ESTIMATE+1;
+      if(v<bestVal){bestVal=v; hIdx=i;}
+    });
+    pushLog(`AI Opponent blindly swaps one of their cards with one of yours!`);
+    const tmp = ai.grid[aIdx];
+    ai.grid[aIdx] = human.grid[hIdx];
+    human.grid[hIdx] = tmp;
+    S.aiKnownOwnIds.delete(tmp.id);
+    S.aiKnownOppIds.delete(ai.grid[aIdx].id);
+  } else if(rank===13){
+    if(ai.grid.length===0) return;
+    if(human.grid.length>=MAX_GRID){
+      pushLog(`AI Opponent tries to give you a card, but your grid is full — it has no effect.`);
+      return;
+    }
+    const idx = aiWorstSlot(ai.grid,true);
+    const card = ai.grid.splice(idx,1)[0];
+    human.grid.push(card);
+    pushLog(`AI Opponent gives you one of their cards! Your grid grows.`);
+  }
+}
+
+function finishAiTurn(){
+  render();
+  setTimeout(endTurn, 500);
+}
+
+/* ============ HUMAN ACTIONS ============ */
+function onCallJalalClick(){
+  if(S.current!==0 || S.hasDrawnThisTurn) return;
+  callJalal(0);
+}
+
+function onDrawDeckClick(){
+  if(S.current!==0 || S.hasDrawnThisTurn) return;
+  const card = drawFromDeck();
+  S.drawn = {card, source:'deck'};
+  S.hasDrawnThisTurn = true;
+  pushLog("You drew from the deck and looked at it privately.");
+  render();
+}
+
+function onDrawDiscardClick(){
+  if(S.current!==0 || S.hasDrawnThisTurn) return;
+  if(S.discard.length===0) return;
+  const card = S.discard.pop();
+  S.drawn = {card, source:'discard'};
+  S.hasDrawnThisTurn = true;
+  pushLog(`You took the ${card.rank} from the discard pile. You must swap it into your grid.`);
+  render();
+}
+
+function onDiscardDrawnClick(){
+  if(!S.drawn || S.drawn.source!=='deck') return;
+  toDiscard(S.drawn.card);
+  pushLog("You discarded the drawn card.");
+  S.drawn = null;
+  render();
+  setTimeout(endTurn, 350);
+}
+
+function onToggleMatchMode(){
+  if(!S.drawn || S.drawn.source!=='deck') return;
+  S.matchMode = !S.matchMode;
+  render();
+}
+
+function onUsePowerClick(){
+  if(!S.drawn || S.drawn.source!=='deck') return;
+  const rank = S.drawn.card.rank;
+  if(!isPower(rank)) return;
+  toDiscard(S.drawn.card);
+  S.drawn = null;
+  let need;
+  if(rank===7||rank===8) need=[{owner:0,label:"Choose one of YOUR cards to peek at."}];
+  else if(rank===9||rank===10) need=[{owner:1,label:"Choose one of the AI's cards to spy on."}];
+  else if(rank===11) need=[{owner:0,label:"Choose one of YOUR cards to trash (remove permanently)."}];
+  else if(rank===12) need=[{owner:0,label:"Choose one of YOUR cards for the blind swap."},{owner:1,label:"Now choose one of the AI's cards to swap with."}];
+  else if(rank===13) need=[{owner:0,label:"Choose one of YOUR cards to give to the AI."}];
+  S.pendingPower = {rank, need, picks:[]};
+  render();
+}
+
+function onGridSlotClick(ownerIdx, slotIdx){
+  // Power targeting takes priority
+  if(S.pendingPower){
+    const step = S.pendingPower.need[S.pendingPower.picks.length];
+    if(step.owner!==ownerIdx) return;
+    S.pendingPower.picks.push(slotIdx);
+    if(S.pendingPower.picks.length < S.pendingPower.need.length){
+      render();
+      return;
+    }
+    resolvePower();
+    return;
+  }
+  // Match attempt
+  if(S.matchMode){
+    if(ownerIdx!==0) return;
+    resolveMatchAttempt(slotIdx);
+    return;
+  }
+  // Swap (deck draw or discard draw)
+  if(S.drawn && ownerIdx===0){
+    performHumanSwap(slotIdx);
+    return;
+  }
+}
+
+function resolvePower(){
+  const {rank, picks} = S.pendingPower;
+  const human = S.players[0], ai = S.players[1];
+  if(rank===7||rank===8){
+    const idx = picks[0];
+    revealTemporarily(0, idx, 2600);
+    pushLog("You peeked at one of your own cards.");
+  } else if(rank===9||rank===10){
+    const idx = picks[0];
+    revealTemporarily(1, idx, 2600);
+    pushLog("You spied on one of the AI's cards.");
+  } else if(rank===11){
+    const idx = picks[0];
+    human.grid.splice(idx,1);
+    pushLog("You trashed one of your own cards, shrinking your grid.");
+  } else if(rank===12){
+    const hIdx = picks[0], aIdx = picks[1];
+    const tmp = human.grid[hIdx];
+    human.grid[hIdx] = ai.grid[aIdx];
+    ai.grid[aIdx] = tmp;
+    S.aiKnownOwnIds.delete(tmp.id);
+    S.aiKnownOppIds.delete(human.grid[hIdx].id);
+    pushLog("You performed a blind swap with the AI — neither of you looked!");
+  } else if(rank===13){
+    const idx = picks[0];
+    if(ai.grid.length>=MAX_GRID){
+      pushLog("The AI's grid is already full — your Give card has no effect.");
+    } else {
+      const card = human.grid.splice(idx,1)[0];
+      ai.grid.push(card);
+      pushLog("You gave one of your cards to the AI Opponent.");
+    }
+  }
+  S.pendingPower = null;
+  render();
+  setTimeout(endTurn, rank===7||rank===8||rank===9||rank===10 ? 2700 : 400);
+}
+
+function revealTemporarily(ownerIdx, slotIdx, ms){
+  S.tempReveal = {ownerIdx, slotIdx};
+  render();
+  setTimeout(()=>{
+    S.tempReveal = null;
+    render();
+  }, ms);
+}
+
+function resolveMatchAttempt(slotIdx){
+  const human = S.players[0];
+  const guessed = human.grid[slotIdx];
+  const drawnCard = S.drawn.card;
+  if(guessed.rank === drawnCard.rank){
+    pushLog(`Match! You correctly matched a ${drawnCard.rank}. Both cards are discarded.`);
+    human.grid.splice(slotIdx,1);
+    toDiscard(drawnCard);
+  } else {
+    pushLog(`Match failed! The drawn card (${drawnCard.rank}) replaces your guess, and your old card is revealed.`);
+    toDiscard(guessed);
+    human.grid[slotIdx] = drawnCard;
+  }
+  S.drawn = null;
+  S.matchMode = false;
+  render();
+  setTimeout(endTurn, 500);
+}
+
+function performHumanSwap(slotIdx){
+  const human = S.players[0];
+  const {card, source} = S.drawn;
+  if(human.grid.length===0){
+    human.grid.push(card);
+  } else {
+    const old = human.grid[slotIdx];
+    toDiscard(old);
+    human.grid[slotIdx] = card;
+  }
+  pushLog(source==='discard' ? "You swapped the discard card into your grid." : "You swapped the drawn card into your grid.");
+  S.drawn = null;
+  render();
+  setTimeout(endTurn, 350);
+}
+
+/* ============ RENDER ============ */
+function cardBackHTML(){
+  return `<div class="card-face card-back"><svg viewBox="0 0 100 100"><use href="#star8"/></svg></div>`;
+}
+function cardFrontHTML(card){
+  const label = isPower(card.rank) ? POWER_LABELS[card.rank] : "";
+  return `<div class="card-face card-front"><div class="rank">${card.rank}</div><div class="power-label">${label}</div></div>`;
+}
+
+function renderGrid(containerId, ownerIdx){
+  const el = document.getElementById(containerId);
+  const grid = S.players[ownerIdx].grid;
+  if(grid.length===0){
+    el.innerHTML = `<div class="empty-slot-hint">Grid empty (sum = 0)</div>`;
+    return;
+  }
+  let selectable = ()=>false;
+  if(S.pendingPower){
+    const step = S.pendingPower.need[S.pendingPower.picks.length];
+    selectable = (i)=> step && step.owner===ownerIdx;
+  } else if(S.matchMode && ownerIdx===0){
+    selectable = ()=>true;
+  } else if(S.drawn && ownerIdx===0 && S.view==='playing'){
+    selectable = ()=>true;
+  }
+
+  el.innerHTML = grid.map((card,i)=>{
+    const isTemp = S.tempReveal && S.tempReveal.ownerIdx===ownerIdx && S.tempReveal.slotIdx===i;
+    const isFinalReveal = S.view==='reveal' || S.view==='gameover';
+    const flipped = isTemp || isFinalReveal;
+    const sel = selectable(i);
+    return `<div class="card-slot ${sel?'selectable':''}" data-owner="${ownerIdx}" data-idx="${i}">
+      <div class="card ${flipped?'flipped':''}">
+        ${cardBackHTML()}
+        ${cardFrontHTML(card)}
+      </div>
+    </div>`;
+  }).join('');
+
+  el.querySelectorAll('.card-slot').forEach(elm=>{
+    elm.addEventListener('click', ()=>{
+      onGridSlotClick(parseInt(elm.dataset.owner), parseInt(elm.dataset.idx));
+    });
+  });
+}
+
+function renderControls(){
+  const el = document.getElementById('controls');
+  const centerInfo = document.getElementById('centerInfo');
+  el.innerHTML = '';
+  centerInfo.textContent = '';
+
+  if(S.view!=='playing'){ return; }
+
+  if(S.current!==0){
+    centerInfo.textContent = "AI Opponent is thinking...";
+    return;
+  }
+
+  if(S.pendingPower){
+    const step = S.pendingPower.need[S.pendingPower.picks.length];
+    centerInfo.textContent = step.label;
+    return;
+  }
+
+  if(S.matchMode){
+    centerInfo.textContent = "Tap one of YOUR cards to attempt a match. Wrong guess = forced swap.";
+    const cancel = document.createElement('button');
+    cancel.className='action ghost';
+    cancel.textContent='Cancel Match';
+    cancel.onclick=onToggleMatchMode;
+    el.appendChild(cancel);
+    return;
+  }
+
+  if(!S.hasDrawnThisTurn){
+    centerInfo.textContent = "Your turn — draw a card, or call Jalal.";
+    const b1=document.createElement('button');
+    b1.className='action primary'; b1.textContent='Draw from Deck';
+    b1.onclick=onDrawDeckClick;
+    const b2=document.createElement('button');
+    b2.className='action'; b2.textContent='Take Discard ('+(S.discard.length?S.discard[S.discard.length-1].rank:'-')+')';
+    b2.disabled = S.discard.length===0;
+    b2.onclick=onDrawDiscardClick;
+    const b3=document.createElement('button');
+    b3.className='action danger'; b3.textContent='Call Jalal!';
+    b3.onclick=onCallJalalClick;
+    el.appendChild(b1); el.appendChild(b2); el.appendChild(b3);
+    return;
+  }
+
+  if(S.drawn){
+    const {card, source} = S.drawn;
+    centerInfo.textContent = source==='discard'
+      ? `You must swap this ${card.rank} into your grid.`
+      : (isPower(card.rank) ? `You drew a ${card.rank} (${POWER_LABELS[card.rank]}). Swap it in, use its power, or discard it.` : `You drew a ${card.rank}. Swap it in or discard it.`);
+
+    if(source==='deck'){
+      if(isPower(card.rank)){
+        const bp=document.createElement('button');
+        bp.className='action primary'; bp.textContent='Use Power: '+POWER_LABELS[card.rank];
+        bp.onclick=onUsePowerClick;
+        el.appendChild(bp);
+      }
+      const bm=document.createElement('button');
+      bm.className='action'; bm.textContent='Attempt Match';
+      bm.onclick=onToggleMatchMode;
+      el.appendChild(bm);
+      const bd=document.createElement('button');
+      bd.className='action ghost'; bd.textContent='Discard';
+      bd.onclick=onDiscardDrawnClick;
+      el.appendChild(bd);
+    }
+    const hint=document.createElement('div');
+    hint.style.cssText='width:100%;text-align:center;font-size:11.5px;color:var(--cream-dim);margin-top:2px;';
+    hint.textContent='Tap a card in your grid below to swap it in.';
+    el.appendChild(hint);
+  }
+}
+
+function updateDrawnDisplay(){
+  const slot = document.getElementById('drawnSlot');
+  if(S.drawn){
+    slot.style.visibility='visible';
+    document.getElementById('drawnRank').textContent = S.drawn.card.rank;
+    document.getElementById('drawnPower').textContent = isPower(S.drawn.card.rank) ? POWER_LABELS[S.drawn.card.rank] : '';
+  } else {
+    slot.style.visibility='hidden';
+  }
+}
+
+function updateDiscardDisplay(){
+  const top = S.discard[S.discard.length-1];
+  if(top){
+    document.getElementById('discardRank').textContent = top.rank;
+    document.getElementById('discardPower').textContent = isPower(top.rank) ? POWER_LABELS[top.rank] : '';
+  }
+  document.getElementById('discardPileSlot').classList.toggle('disabled', !top || S.current!==0 || S.hasDrawnThisTurn || S.view!=='playing');
+  document.getElementById('deckCount').textContent = S.deck.length;
+  document.getElementById('drawPileSlot').classList.toggle('disabled', S.current!==0 || S.hasDrawnThisTurn || S.view!=='playing');
+}
+
+function render(){
+  if(!S) return;
+  document.getElementById('roundPill').textContent = 'Round '+S.round;
+
+  if(S.view==='start'){
+    showStartOverlay();
+    return;
+  }
+  clearOverlay();
+
+  if(S.players){
+    renderGrid('humanGrid', 0);
+    renderGrid('aiGrid', 1);
+    document.getElementById('humanScoreTag').textContent = 'Total: '+S.cumulative[0];
+    document.getElementById('aiScoreTag').textContent = 'Total: '+S.cumulative[1];
+    document.getElementById('humanTurnDot').classList.toggle('active', S.current===0 && S.view==='playing');
+    document.getElementById('aiTurnDot').classList.toggle('active', S.current===1 && S.view==='playing');
+    document.getElementById('phaseTag').textContent =
+      S.view==='peek' ? 'Memorize Phase' :
+      S.view==='playing' ? (S.current===0?'Your Turn':"AI's Turn") :
+      S.view==='reveal' ? 'Round Over' : '';
+    updateDrawnDisplay();
+    updateDiscardDisplay();
+    renderControls();
+
+    document.getElementById('drawPileSlot').onclick = ()=>{ if(S.view==='playing') onDrawDeckClick(); };
+    document.getElementById('discardPileSlot').onclick = ()=>{ if(S.view==='playing') onDrawDiscardClick(); };
+  }
+
+  if(S.view==='reveal') showRevealOverlay();
+  if(S.view==='gameover') showGameOverOverlay();
+}
+
+/* ============ OVERLAYS ============ */
+function clearOverlay(){
+  document.getElementById('overlayRoot').innerHTML='';
+}
+
+function showStartOverlay(){
+  const root = document.getElementById('overlayRoot');
+  root.innerHTML = `
+  <div class="overlay">
+    <div class="modal start-screen">
+      <div class="brand2"><svg viewBox="0 0 100 100"><use href="#star8"/></svg></div>
+      <h2>JALAL NUMBERS</h2>
+      <p>Memorize your cards, deduce the value of your grid, and end each round with the lowest sum. Play power cards, swap blindly, and call <b style="color:var(--gold-bright)">"Jalal!"</b> when you think you're ahead &mdash; but be careful, a wrong call doubles your score.</p>
+      <p style="font-size:12px;">First to ${CALL_TARGET} points loses. Lowest total wins the match.</p>
+      <div class="controls" style="margin-top:14px;">
+        <button class="action primary" id="startBtn">Start Game</button>
+        <button class="action ghost" id="rulesBtn2">Full Rules</button>
+      </div>
+    </div>
+  </div>`;
+  document.getElementById('startBtn').onclick = ()=>{ S.view='playing'; startRound(); };
+  document.getElementById('rulesBtn2').onclick = showRulesOverlay;
+}
+
+function setPeekOverlay(seconds){
+  const root = document.getElementById('overlayRoot');
+  const human = S.players[0];
+  const bottom = [human.grid[2], human.grid[3]];
+  root.innerHTML = `
+  <div class="overlay">
+    <div class="modal">
+      <h2>Memorize Phase</h2>
+      <p>Here are your bottom two cards. Memorize them &mdash; they'll flip face-down when the timer runs out!</p>
+      <div class="reveal-grid">
+        <div class="card-slot" style="margin:0 auto;"><div class="card flipped">${cardBackHTML()}${cardFrontHTML(bottom[0])}</div></div>
+        <div class="card-slot" style="margin:0 auto;"><div class="card flipped">${cardBackHTML()}${cardFrontHTML(bottom[1])}</div></div>
+      </div>
+      <div class="big-num">${seconds}</div>
+    </div>
+  </div>`;
+}
+
+function showRevealOverlay(){
+  const root = document.getElementById('overlayRoot');
+  const [hs, as] = S.roundSums;
+  const names = ["You","AI Opponent"];
+  let winnerText;
+  if(S.roundWinnerIdx===-1) winnerText = "It's a tie this round!";
+  else winnerText = `${names[S.roundWinnerIdx]} won the round!`;
+
+  root.innerHTML = `
+  <div class="overlay">
+    <div class="modal">
+      <h2>Round ${S.round} Reveal</h2>
+      <div class="reveal-grid">
+        <div class="reveal-col">
+          <div class="name">You</div>
+          <div class="sum ${S.roundPenalty[0]?'penalty':''}">${hs}</div>
+        </div>
+        <div class="reveal-col">
+          <div class="name">AI Opponent</div>
+          <div class="sum ${S.roundPenalty[1]?'penalty':''}">${as}</div>
+        </div>
+      </div>
+      <div class="winner-banner">${winnerText}</div>
+      <p>Running totals &mdash; You: <b style="color:var(--cream)">${S.cumulative[0]}</b> &nbsp;|&nbsp; AI: <b style="color:var(--cream)">${S.cumulative[1]}</b> &nbsp;(first to ${CALL_TARGET} loses)</p>
+      <div class="controls" style="margin-top:10px;">
+        <button class="action primary" id="nextRoundBtn">Continue</button>
+      </div>
+    </div>
+  </div>`;
+  document.getElementById('nextRoundBtn').onclick = proceedAfterReveal;
+}
+
+function showGameOverOverlay(){
+  const root = document.getElementById('overlayRoot');
+  const matchWinner = S.cumulative[0] < S.cumulative[1] ? "You win the match!" :
+                       S.cumulative[0] > S.cumulative[1] ? "AI Opponent wins the match." :
+                       "The match is a tie!";
+  root.innerHTML = `
+  <div class="overlay">
+    <div class="modal">
+      <h2>Match Over</h2>
+      <div class="reveal-grid">
+        <div class="reveal-col"><div class="name">You</div><div class="sum">${S.cumulative[0]}</div></div>
+        <div class="reveal-col"><div class="name">AI Opponent</div><div class="sum">${S.cumulative[1]}</div></div>
+      </div>
+      <div class="winner-banner">${matchWinner}</div>
+      <div class="controls" style="margin-top:10px;">
+        <button class="action primary" id="newMatchBtn">New Match</button>
+      </div>
+    </div>
+  </div>`;
+  document.getElementById('newMatchBtn').onclick = initMatch;
+}
+
+function showRulesOverlay(){
+  const root = document.getElementById('overlayRoot');
+  root.innerHTML = `
+  <div class="overlay" id="rulesOverlay">
+    <div class="modal rules-modal">
+      <h2 style="text-align:center;">How to Play</h2>
+      <h3>Goal</h3>
+      <p>End the round with the lowest total sum of cards in your face-down grid.</p>
+      <h3>Setup</h3>
+      <p>Each player starts with 4 cards face-down. You get 5 seconds to peek at your bottom two before the round starts.</p>
+      <h3>Your Turn</h3>
+      <ul>
+        <li><b>Draw from the Deck</b> (private): swap it into your grid, use its power (if rank 7&ndash;13), attempt a Match, or discard it.</li>
+        <li><b>Take the Discard</b> (public): you must swap it into your grid.</li>
+        <li><b>Call Jalal!</b> instead of drawing, if you think you have the lowest sum. Your grid locks, your opponent gets one final turn, then all cards are revealed. If you don't have the lowest sum, your total is doubled!</li>
+      </ul>
+      <h3>Powers (only when drawn from the deck &amp; discarded to activate)</h3>
+      <ul>
+        <li><b>7 / 8 &mdash; Self-Peek:</b> view one of your own cards.</li>
+        <li><b>9 / 10 &mdash; Spy:</b> view one of the opponent's cards.</li>
+        <li><b>11 &mdash; Trash:</b> permanently discard one of your own cards (shrinks your grid).</li>
+        <li><b>12 &mdash; Blind Swap:</b> swap one of your cards with an opponent's, without looking.</li>
+        <li><b>13 &mdash; Give:</b> hand one of your cards to your opponent (grid grows, max 6 cards).</li>
+      </ul>
+      <h3>Matching</h3>
+      <p>After drawing from the deck, if you believe a specific grid slot matches the drawn card's rank, attempt a Match. Correct &mdash; both cards discarded, your grid shrinks. Wrong &mdash; forced swap: the drawn card replaces your guess.</p>
+      <h3>Scoring</h3>
+      <p>Each round, your grid sum is added to your running total. First to ${CALL_TARGET} ends the match &mdash; lowest total wins.</p>
+      <div class="controls" style="margin-top:14px;"><button class="action primary" id="closeRules">Got it</button></div>
+    </div>
+  </div>`;
+  document.getElementById('closeRules').onclick = ()=>{
+    if(S.view==='start') showStartOverlay(); else clearOverlay();
+  };
+}
+
+document.getElementById('helpBtn').addEventListener('click', showRulesOverlay);
+
+/* ============ BOOT ============ */
+initMatch();
+
+})();
+</script>
+</body>
+</html>
