@@ -1,0 +1,995 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no">
+<title>Jalal Numbers Online</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<style>
+  :root{
+    --ink:#0A2624; --felt:#0F4A40; --felt-2:#0C3B33; --felt-line: rgba(228,195,119,0.18);
+    --gold:#C9A24B; --gold-bright:#E8C877; --cream:#F4ECDC; --cream-dim:#D9CDAE;
+    --card-ink:#241E14; --danger:#B34B36; --danger-bright:#D8694E;
+    --shadow: 0 10px 30px rgba(0,0,0,0.45);
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background: radial-gradient(1200px 700px at 50% -10%, #123f36 0%, var(--ink) 62%), var(--ink);
+    color:var(--cream); font-family:'Inter',sans-serif; min-height:100vh;
+    display:flex; flex-direction:column; align-items:center; padding:14px 12px 40px; overflow-x:hidden;
+  }
+  .star-defs{position:absolute;width:0;height:0;overflow:hidden;}
+  header{width:100%;max-width:760px;display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;}
+  .brand{display:flex;align-items:center;gap:10px;}
+  .brand svg{width:26px;height:26px;fill:var(--gold-bright);flex:none;}
+  .brand h1{font-family:'Cinzel',serif;font-weight:700;letter-spacing:2px;font-size:clamp(16px,4.2vw,24px);margin:0;color:var(--gold-bright);text-shadow:0 2px 10px rgba(0,0,0,0.5);}
+  .brand h1 span{color:var(--cream);}
+  .pill{background:rgba(228,195,119,0.1);border:1px solid var(--felt-line);border-radius:999px;padding:6px 12px;font-size:12.5px;color:var(--cream-dim);white-space:nowrap;}
+  .iconbtn{background:rgba(228,195,119,0.1);border:1px solid var(--felt-line);color:var(--gold-bright);width:34px;height:34px;border-radius:50%;font-family:'Cinzel',serif;font-weight:600;font-size:15px;cursor:pointer;display:flex;align-items:center;justify-content:center;}
+
+  .table{width:100%;max-width:760px;background:radial-gradient(500px 260px at 50% 0%, var(--felt) 0%, var(--felt-2) 75%);border:1px solid var(--felt-line);border-radius:22px;box-shadow:var(--shadow), inset 0 0 60px rgba(0,0,0,0.35);padding:18px 16px 20px;position:relative;overflow:hidden;}
+
+  .opp-row{display:flex;flex-wrap:wrap;justify-content:center;gap:18px;}
+  .zone{position:relative;display:flex;flex-direction:column;align-items:center;gap:8px;}
+  .player-label{display:flex;align-items:center;gap:6px;font-family:'Cinzel',serif;font-size:12px;letter-spacing:1px;color:var(--cream-dim);text-transform:uppercase;}
+  .player-label b{color:var(--gold-bright);font-weight:600;}
+  .score-tag{font-family:'Space Grotesk',sans-serif;font-size:11px;background:rgba(0,0,0,0.25);border:1px solid var(--felt-line);padding:2px 7px;border-radius:999px;color:var(--cream);}
+  .turn-dot{width:8px;height:8px;border-radius:50%;background:var(--gold-bright);box-shadow:0 0 8px var(--gold-bright);display:none;}
+  .turn-dot.active{display:inline-block;}
+
+  .grid-cards{display:grid;grid-template-columns:repeat(2, clamp(44px,12vw,64px));gap:6px;justify-content:center;min-height:10px;}
+  .card-slot{width:clamp(44px,12vw,64px);height:clamp(62px,17vw,90px);perspective:600px;cursor:default;}
+  .card-slot.empty-slot{border:1.5px dashed var(--felt-line);border-radius:9px;opacity:.55;}
+  .card{width:100%;height:100%;position:relative;transform-style:preserve-3d;transition:transform .5s cubic-bezier(.4,.2,.2,1);border-radius:9px;}
+  .card.flipped{transform:rotateY(180deg);}
+  .card-face{position:absolute;inset:0;border-radius:9px;backface-visibility:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:0 4px 10px rgba(0,0,0,0.35);}
+  .card-back{background:linear-gradient(160deg,#12564A,#0A332B);border:1.5px solid var(--gold);}
+  .card-back svg{width:44%;height:44%;fill:var(--gold);opacity:.85;}
+  .card-front{background:linear-gradient(160deg,var(--cream),#e9dfc6);border:1.5px solid var(--gold);transform:rotateY(180deg);color:var(--card-ink);padding:3px;}
+  .card-front .rank{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:clamp(17px,5.4vw,24px);line-height:1;}
+  .card-front .power-label{font-size:7.5px;letter-spacing:.5px;font-weight:700;text-transform:uppercase;color:var(--danger);margin-top:2px;text-align:center;}
+  .card-slot.selectable .card-back, .card-slot.selectable .card-front, .card-slot.empty-slot.selectable{border-color:var(--gold-bright);box-shadow:0 0 0 2px var(--gold-bright), 0 6px 14px rgba(0,0,0,.4);cursor:pointer;}
+  .card-slot.selectable{animation:pulseSlot 1.4s infinite ease-in-out;}
+  @keyframes pulseSlot{0%,100%{filter:brightness(1);}50%{filter:brightness(1.18);}}
+
+  .middle-row{display:flex;align-items:center;justify-content:center;gap:20px;margin:14px 0;position:relative;}
+  .pile{display:flex;flex-direction:column;align-items:center;gap:6px;}
+  .pile-label{font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--cream-dim);}
+  .pile .card-slot{cursor:pointer;}
+  .pile .card-slot.disabled{opacity:.45;cursor:not-allowed;animation:none;}
+  .deck-count{position:absolute;bottom:-4px;right:-8px;background:var(--gold);color:#231a08;font-size:10px;font-weight:700;border-radius:999px;padding:1px 6px;}
+  .center-info{text-align:center;min-height:20px;font-size:13px;color:var(--gold-bright);font-weight:600;margin-bottom:4px;}
+
+  .controls{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:10px;}
+  button.action{font-family:'Inter',sans-serif;font-weight:600;font-size:13.5px;padding:9px 16px;border-radius:999px;border:1px solid var(--gold);background:rgba(201,162,75,0.12);color:var(--gold-bright);cursor:pointer;}
+  button.action:hover:not(:disabled){background:rgba(201,162,75,0.28);}
+  button.action:disabled{opacity:.35;cursor:not-allowed;}
+  button.action.primary{background:var(--gold);color:#231a08;}
+  button.action.primary:hover:not(:disabled){background:var(--gold-bright);}
+  button.action.danger{border-color:var(--danger);color:var(--danger-bright);background:rgba(179,75,54,0.12);}
+  button.action.ghost{background:transparent;border-color:var(--felt-line);color:var(--cream-dim);}
+  input.textin{font-family:'Inter',sans-serif;font-size:15px;padding:10px 14px;border-radius:10px;border:1px solid var(--felt-line);background:rgba(0,0,0,0.25);color:var(--cream);width:100%;max-width:260px;}
+
+  .log-wrap{width:100%;max-width:760px;margin-top:14px;}
+  .log-header{display:flex;align-items:center;justify-content:space-between;font-family:'Cinzel',serif;font-size:12px;letter-spacing:1.5px;text-transform:uppercase;color:var(--cream-dim);padding:0 4px 6px;}
+  .log{background:rgba(0,0,0,0.25);border:1px solid var(--felt-line);border-radius:12px;padding:10px 14px;max-height:120px;overflow-y:auto;font-size:12.5px;line-height:1.7;color:var(--cream-dim);}
+  .log div:last-child{color:var(--cream);}
+
+  .overlay{position:fixed;inset:0;background:rgba(5,15,13,0.85);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;z-index:50;padding:18px;}
+  .modal{background:linear-gradient(160deg,#12463D,#0A2E27);border:1px solid var(--gold);border-radius:18px;padding:26px 24px;max-width:460px;width:100%;box-shadow:var(--shadow);text-align:center;}
+  .modal h2{font-family:'Cinzel',serif;color:var(--gold-bright);letter-spacing:1.5px;margin:0 0 6px;font-size:22px;}
+  .modal p{color:var(--cream-dim);font-size:14px;line-height:1.6;}
+  .modal .big-num{font-family:'Space Grotesk',sans-serif;font-size:40px;color:var(--gold-bright);font-weight:700;margin:6px 0;}
+  .rules-modal{max-width:520px;text-align:left;max-height:82vh;overflow-y:auto;}
+  .rules-modal h3{color:var(--gold-bright);font-family:'Cinzel',serif;font-size:14px;margin:14px 0 4px;letter-spacing:1px;}
+  .rules-modal p,.rules-modal li{color:var(--cream-dim);font-size:13px;line-height:1.6;}
+  .rules-modal ul{margin:4px 0;padding-left:18px;}
+  .code-box{font-family:'Space Grotesk',sans-serif;font-size:34px;letter-spacing:6px;color:var(--gold-bright);background:rgba(0,0,0,0.3);border:1px dashed var(--gold);border-radius:12px;padding:12px 20px;margin:10px 0;}
+  .lobby-list{list-style:none;padding:0;margin:10px 0;text-align:left;}
+  .lobby-list li{padding:7px 0;border-bottom:1px solid var(--felt-line);color:var(--cream);font-size:14px;display:flex;justify-content:space-between;}
+  .zone.target-selectable{outline:2px dashed var(--gold-bright);border-radius:14px;cursor:pointer;animation:pulseSlot 1.4s infinite ease-in-out;}
+  footer.credit{margin-top:16px;color:var(--cream-dim);opacity:.55;font-size:11px;text-align:center;}
+  .setup-warning{max-width:600px;background:rgba(179,75,54,0.15);border:1px solid var(--danger);border-radius:12px;padding:14px 18px;font-size:13px;line-height:1.6;color:var(--cream);margin-bottom:14px;}
+  .setup-warning code{background:rgba(0,0,0,0.3);padding:1px 5px;border-radius:4px;}
+</style>
+</head>
+<body>
+
+<svg class="star-defs"><defs><symbol id="star8" viewBox="0 0 100 100"><path d="M50 2 L61 32 L92 22 L70 46 L98 50 L70 54 L92 78 L61 68 L50 98 L39 68 L8 78 L30 54 L2 50 L30 46 L8 22 L39 32 Z"/></symbol></defs></svg>
+
+<header>
+  <div class="brand"><svg viewBox="0 0 100 100"><use href="#star8"/></svg><h1>JALAL <span>NUMBERS</span> ONLINE</h1></div>
+  <div class="header-right" style="display:flex;gap:8px;align-items:center;">
+    <div class="pill" id="roomPill" style="display:none;"></div>
+    <button class="iconbtn" id="helpBtn" title="How to play">?</button>
+  </div>
+</header>
+
+<div id="setupWarning"></div>
+
+<div class="table" id="table" style="display:none;">
+  <div class="opp-row" id="oppRow"></div>
+  <div class="middle-row">
+    <div class="pile">
+      <div class="pile-label">Draw Pile</div>
+      <div style="position:relative;">
+        <div class="card-slot" id="drawPileSlot"><div class="card"><div class="card-face card-back"><svg viewBox="0 0 100 100"><use href="#star8"/></svg></div></div></div>
+        <div class="deck-count" id="deckCount">0</div>
+      </div>
+    </div>
+    <div class="pile">
+      <div class="pile-label">Discard</div>
+      <div class="card-slot" id="discardPileSlot">
+        <div class="card flipped"><div class="card-face card-back"><svg viewBox="0 0 100 100"><use href="#star8"/></svg></div>
+        <div class="card-face card-front"><div class="rank" id="discardRank"></div><div class="power-label" id="discardPower"></div></div></div>
+      </div>
+    </div>
+  </div>
+  <div class="center-info" id="centerInfo"></div>
+  <div class="controls" id="controls"></div>
+  <div class="zone" style="margin-top:16px;" id="myZone">
+    <div class="grid-cards" id="myGrid"></div>
+    <div class="player-label"><span class="turn-dot" id="myTurnDot"></span><b id="myNameLabel">You</b><span class="score-tag" id="myScoreTag">Total: 0</span></div>
+  </div>
+</div>
+
+<div class="log-wrap" id="logWrap" style="display:none;">
+  <div class="log-header"><span>Table Log</span><span id="phaseTag" style="color:var(--gold-bright);"></span></div>
+  <div class="log" id="log"></div>
+</div>
+
+<footer class="credit">Jalal Numbers Online &mdash; live multiplayer, room-based</footer>
+<div id="overlayRoot"></div>
+
+<script>
+(function(){
+"use strict";
+
+/* =====================================================================
+   FIREBASE SETUP — paste your own project's config below.
+   1. Go to https://console.firebase.google.com and create a free project.
+   2. In the project, click "Realtime Database" -> "Create Database"
+      -> start in TEST MODE (or set rules to {"rules":{".read":true,".write":true}}).
+   3. Go to Project Settings -> General -> "Your apps" -> Web app (</>)
+      and copy the firebaseConfig object it gives you into FIREBASE_CONFIG below.
+   ===================================================================== */
+const FIREBASE_CONFIG = {
+  apiKey: "YOUR_API_KEY",
+  authDomain: "YOUR_PROJECT.firebaseapp.com",
+  databaseURL: "https://YOUR_PROJECT-default-rtdb.firebaseio.com",
+  projectId: "YOUR_PROJECT",
+  storageBucket: "YOUR_PROJECT.appspot.com",
+  messagingSenderId: "YOUR_SENDER_ID",
+  appId: "YOUR_APP_ID"
+};
+
+const CONFIG_IS_PLACEHOLDER = FIREBASE_CONFIG.apiKey === "YOUR_API_KEY";
+
+if(CONFIG_IS_PLACEHOLDER){
+  document.getElementById('setupWarning').innerHTML = `
+    <div class="setup-warning">
+      <b>Setup needed:</b> this page needs a free Firebase project to sync players online.
+      Open this file, find <code>FIREBASE_CONFIG</code> near the top of the &lt;script&gt;, and paste in your
+      own project's config (see the comment right above it for the 3 steps). Until then, rooms can't be created.
+    </div>`;
+} else {
+  firebase.initializeApp(FIREBASE_CONFIG);
+}
+const db = CONFIG_IS_PLACEHOLDER ? null : firebase.database();
+
+/* ============ CONSTANTS ============ */
+const MAX_GRID = 6;
+const CALL_TARGET = 100;
+const POWER_LABELS = {7:"Self-Peek",8:"Self-Peek",9:"Spy",10:"Spy",11:"Trash",12:"Blind Swap",13:"Give"};
+const BURN_WINDOW_MS = 7000;
+
+/* ============ IDENTITY ============ */
+function getOrCreatePlayerId(){
+  let id = localStorage.getItem('jalal_player_id');
+  if(!id){ id = 'p_'+Math.random().toString(36).slice(2,10); localStorage.setItem('jalal_player_id', id); }
+  return id;
+}
+const myId = getOrCreatePlayerId();
+let myName = localStorage.getItem('jalal_player_name') || '';
+
+/* ============ GLOBAL RUNTIME STATE ============ */
+let roomCode = null, roomRef = null;
+let S = null;              // latest synced room snapshot
+let draft = null;          // local working copy during my turn
+let myTurnState = null;    // {drawn, matchMode, pendingPower} — never synced
+let armedBurnDeadline = null;
+
+/* ============ DECK / GRID HELPERS ============ */
+function buildDeck(){
+  const counts=[[1,4],[2,4],[3,4],[4,4],[5,4],[6,4],[7,4],[8,4],[9,4],[10,4],[11,4],[12,4],[13,3]];
+  let deck=[]; let idc=0;
+  counts.forEach(([rank,n])=>{ for(let i=0;i<n;i++) deck.push({id:'c'+(idc++)+'_'+Math.random().toString(36).slice(2,6), rank}); });
+  return shuffle(deck);
+}
+function shuffle(arr){ for(let i=arr.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [arr[i],arr[j]]=[arr[j],arr[i]]; } return arr; }
+function isPower(rank){ return rank>=7 && rank<=13; }
+function gridSum(grid){ return (grid||[]).reduce((s,c)=>s+(c?c.rank:0),0); }
+function activeCount(grid){ return (grid||[]).filter(c=>c!==null).length; }
+function nameOf(pid){ return (S.players[pid]&&S.players[pid].name) || 'Player'; }
+
+function placeInGrid(d, pid, idx, card){
+  const grid = d.grids[pid];
+  const old = grid[idx];
+  if(old) d.discard.push(old);
+  grid[idx] = card;
+}
+function giveCardTo(d, pid, card){
+  const grid = d.grids[pid];
+  const gap = grid.findIndex(c=>c===null);
+  if(gap!==-1){ grid[gap]=card; return true; }
+  if(grid.length<MAX_GRID){ grid.push(card); return true; }
+  return false;
+}
+
+/* ============ ROOM CODE ============ */
+function randomCode(){
+  const letters='ABCDEFGHJKLMNPQRSTUVWXYZ';
+  let s=''; for(let i=0;i<4;i++) s+=letters[Math.floor(Math.random()*letters.length)];
+  return s;
+}
+
+/* ============ LOBBY ACTIONS ============ */
+function createRoom(name){
+  myName=name; localStorage.setItem('jalal_player_name', name);
+  tryCreate(0);
+}
+function tryCreate(attempt){
+  const code = randomCode();
+  db.ref('rooms/'+code).get().then(snap=>{
+    if(snap.exists() && attempt<5){ tryCreate(attempt+1); return; }
+    roomCode = code;
+    roomRef = db.ref('rooms/'+code);
+    roomRef.set({
+      hostId: myId,
+      status:'lobby',
+      players: { [myId]: {name:myName, cumulative:0} },
+      playerOrder: [myId],
+      round: 0,
+      log: []
+    }).then(attachRoomListener);
+  });
+}
+function joinRoom(code, name){
+  myName=name; localStorage.setItem('jalal_player_name', name);
+  roomCode = code.trim().toUpperCase();
+  roomRef = db.ref('rooms/'+roomCode);
+  roomRef.get().then(snap=>{
+    const data = snap.val();
+    if(!data){ alert('Room not found. Check the code and try again.'); return; }
+    if(data.status!=='lobby' && !(data.playerOrder||[]).includes(myId)){ alert('That game has already started.'); return; }
+    const order = data.playerOrder||[];
+    const updates = {};
+    if(!order.includes(myId)){
+      if(order.length>=4){ alert('That room already has 4 players.'); return; }
+      order.push(myId);
+      updates['playerOrder']=order;
+    }
+    updates['players/'+myId] = {name:myName, cumulative:(data.players&&data.players[myId]?data.players[myId].cumulative:0)};
+    roomRef.update(updates).then(attachRoomListener);
+  });
+}
+function attachRoomListener(){
+  document.getElementById('roomPill').style.display='inline-block';
+  document.getElementById('roomPill').textContent = 'Room '+roomCode;
+  roomRef.on('value', snap=>{
+    S = snap.val();
+    if(!S) return;
+    render();
+  });
+}
+
+/* ============ HOST: START / NEXT ROUND / NEW MATCH ============ */
+function startGame(){
+  const order = S.playerOrder;
+  const deck = buildDeck();
+  const grids = {};
+  order.forEach(pid=>{ grids[pid]=[deck.pop(),deck.pop(),deck.pop(),deck.pop()]; });
+  const discard=[deck.pop()];
+  roomRef.update({
+    status:'playing', round:(S.round||0)+1, deck, discard, grids,
+    current:0, callerIndex:null, finalTurnQueue:null, turnCount:0,
+    pendingBurn:null, log:(S.log||[]).concat([`Round ${(S.round||0)+1} begins!`]).slice(-60)
+  });
+}
+function nextRound(){ startGame(); }
+function newMatch(){
+  const players = {};
+  Object.keys(S.players).forEach(pid=>{ players[pid]={name:S.players[pid].name, cumulative:0}; });
+  roomRef.update({status:'lobby', players, round:0});
+}
+
+/* ============ DRAFT LIFECYCLE ============ */
+function beginDraft(){
+  draft = { deck:(S.deck||[]).slice(), discard:(S.discard||[]).slice(), grids:{}, logAdds:[] };
+  Object.keys(S.grids).forEach(pid=>{ draft.grids[pid]=S.grids[pid].slice(); });
+}
+function commitDraft(extraFields){
+  const newLog = (S.log||[]).concat(draft.logAdds).slice(-60);
+  const updates = Object.assign({ deck:draft.deck, discard:draft.discard, grids:draft.grids, log:newLog }, extraFields||{});
+  return roomRef.update(updates);
+}
+function reshuffleDraft(){
+  if(draft.discard.length<=1) return;
+  const top = draft.discard.pop();
+  draft.deck = shuffle(draft.discard);
+  draft.discard=[top];
+  draft.logAdds.push("Draw pile was empty — the discard pile was reshuffled.");
+}
+
+/* ============ TURN ADVANCEMENT ============ */
+function computeTurnAdvanceFields(){
+  const order = S.playerOrder;
+  const n = order.length;
+  if(S.callerIndex!==null){
+    const q = (S.finalTurnQueue||[]).slice();
+    if(q.length>0){
+      const next = q.shift();
+      return { current: next, finalTurnQueue: q };
+    }
+    return computeReveal();
+  }
+  return { current: (S.current+1)%n };
+}
+function computeReveal(){
+  const order = S.playerOrder;
+  const sums = {};
+  order.forEach(pid=>{ sums[pid]=gridSum(S.grids[pid]); });
+  const penalty = {};
+  order.forEach(pid=>penalty[pid]=false);
+  if(S.callerIndex!==null){
+    const callerPid = order[S.callerIndex];
+    const others = order.filter(p=>p!==callerPid).map(p=>sums[p]);
+    const minOther = Math.min(...others);
+    if(!(sums[callerPid] < minOther)){
+      sums[callerPid] = sums[callerPid]*2;
+      penalty[callerPid]=true;
+    }
+  }
+  const players = {};
+  order.forEach(pid=>{
+    players[pid] = { name: S.players[pid].name, cumulative: (S.players[pid].cumulative||0) + sums[pid] };
+  });
+  return { status:'reveal', roundSums:sums, roundPenalty:penalty, players };
+}
+
+function callJalal(){
+  if(S.playerOrder[S.current]!==myId) return;
+  const order = S.playerOrder, n = order.length, callerIdx = S.current;
+  const q=[]; for(let i=1;i<n;i++) q.push((callerIdx+i)%n);
+  const firstNext = q.shift();
+  roomRef.update({
+    callerIndex: callerIdx,
+    finalTurnQueue: q,
+    current: firstNext,
+    log:(S.log||[]).concat([`${nameOf(myId)} calls <b style="color:var(--gold-bright)">JALAL!</b>`]).slice(-60)
+  });
+}
+
+/* ============ BURN WINDOW ============ */
+function afterActionCommitted(){
+  myTurnState = null;
+  const topCard = S.discard && S.discard.length ? S.discard[S.discard.length-1] : null; // may be one write behind; re-check below via listener
+  // We schedule the burn-window decision once the fresh S arrives (post-commit),
+  // by checking on the very next render tick.
+  pendingBurnCheckQueued = true;
+}
+let pendingBurnCheckQueued = false;
+
+function maybeOpenBurnWindow(){
+  if(!pendingBurnCheckQueued) return;
+  pendingBurnCheckQueued = false;
+  const order = S.playerOrder;
+  const callerPid = S.callerIndex!==null ? order[S.callerIndex] : null;
+  const eligible = order.filter(pid => pid!==myId && pid!==callerPid);
+  if(eligible.length===0 || !S.discard.length){
+    const fields = computeTurnAdvanceFields();
+    roomRef.update(fields);
+    return;
+  }
+  roomRef.update({
+    pendingBurn: { rank: S.discard[S.discard.length-1].rank, resolved:false, claimedBy:null, actingId:myId, deadline: Date.now()+BURN_WINDOW_MS }
+  });
+}
+
+function armBurnTimeoutIfNeeded(){
+  if(!S.pendingBurn || S.pendingBurn.resolved){ armedBurnDeadline=null; return; }
+  if(armedBurnDeadline === S.pendingBurn.deadline) return;
+  armedBurnDeadline = S.pendingBurn.deadline;
+  const delay = Math.max(300, S.pendingBurn.deadline - Date.now() + 200);
+  setTimeout(()=>{ tryClaimBurn('TIMEOUT'); }, delay);
+}
+
+function tryClaimBurn(claimant){
+  const ref = roomRef.child('pendingBurn');
+  ref.transaction(current=>{
+    if(!current || current.resolved) return; // abort, already handled
+    return Object.assign({}, current, {resolved:true, claimedBy:claimant});
+  }).then(res=>{
+    if(!res.committed) return; // someone else claimed it first
+    if(claimant==='TIMEOUT'){
+      resolveBurnWindow(null);
+    } else {
+      myBurnPicking = true;
+      render();
+    }
+  });
+}
+let myBurnPicking = false;
+
+function cancelBurnClaim(){
+  myBurnPicking = false;
+  roomRef.update({'pendingBurn/resolved':false, 'pendingBurn/claimedBy':null});
+}
+
+function resolveBurnWindow(burnResult){
+  beginDraft();
+  let logs = [];
+  if(burnResult){
+    const {pid, slotIdx} = burnResult;
+    const grid = draft.grids[pid];
+    const myCard = grid[slotIdx];
+    const topCard = draft.discard[draft.discard.length-1];
+    if(myCard.rank === topCard.rank){
+      grid[slotIdx]=null;
+      draft.discard.push(myCard);
+      logs.push(`${nameOf(pid)} correctly burned a matching <b>${topCard.rank}</b>!`);
+    } else {
+      draft.discard.pop();
+      grid[slotIdx] = topCard;
+      draft.discard.push(myCard);
+      logs.push(`${nameOf(pid)}'s burn failed — that wasn't a ${topCard.rank}. Their card is discarded and the ${topCard.rank} takes its place, face-down.`);
+    }
+  }
+  draft.logAdds = logs;
+  myBurnPicking = false;
+  const turnFields = computeTurnAdvanceFieldsFromDraft();
+  commitDraft(Object.assign({pendingBurn:null}, turnFields));
+}
+// Same as computeTurnAdvanceFields but must reflect the just-modified grids in `draft`
+// (only affects the reveal path, which reads S.grids — so recompute reveal off draft too)
+function computeTurnAdvanceFieldsFromDraft(){
+  if(S.callerIndex!==null){
+    const q = (S.finalTurnQueue||[]).slice();
+    if(q.length>0){ const next=q.shift(); return {current:next, finalTurnQueue:q}; }
+    const order = S.playerOrder;
+    const sums={}; order.forEach(pid=>{ sums[pid]=gridSum(draft.grids[pid]); });
+    const penalty={}; order.forEach(pid=>penalty[pid]=false);
+    const callerPid = order[S.callerIndex];
+    const others = order.filter(p=>p!==callerPid).map(p=>sums[p]);
+    const minOther = Math.min(...others);
+    if(!(sums[callerPid] < minOther)){ sums[callerPid]=sums[callerPid]*2; penalty[callerPid]=true; }
+    const players={};
+    order.forEach(pid=>{ players[pid]={name:S.players[pid].name, cumulative:(S.players[pid].cumulative||0)+sums[pid]}; });
+    return {status:'reveal', roundSums:sums, roundPenalty:penalty, players};
+  }
+  return { current: (S.current+1)%S.playerOrder.length };
+}
+
+/* ============ MY TURN ACTIONS ============ */
+function isMyTurn(){ return S && S.status==='playing' && S.playerOrder[S.current]===myId && !S.pendingBurn; }
+
+function onDrawDeckClick(){
+  if(!isMyTurn() || myTurnState) return;
+  beginDraft();
+  if(draft.deck.length===0) reshuffleDraft();
+  const card = draft.deck.pop();
+  myTurnState = {drawn:{card, source:'deck'}, matchMode:false, pendingPower:null};
+  render();
+}
+function onDrawDiscardClick(){
+  if(!isMyTurn() || myTurnState) return;
+  if(!S.discard.length) return;
+  beginDraft();
+  const card = draft.discard.pop();
+  myTurnState = {drawn:{card, source:'discard'}, matchMode:false, pendingPower:null};
+  render();
+}
+function onCallJalalClick(){
+  if(!isMyTurn() || myTurnState) return;
+  callJalal();
+}
+function onDiscardDrawnClick(){
+  if(!myTurnState || myTurnState.drawn.source!=='deck') return;
+  draft.discard.push(myTurnState.drawn.card);
+  draft.logAdds.push(`${nameOf(myId)} discarded the drawn card.`);
+  commitDraft({}).then(()=>{ afterActionCommitted(); });
+}
+function onToggleMatchMode(){
+  if(!myTurnState || myTurnState.drawn.source!=='deck') return;
+  myTurnState.matchMode = !myTurnState.matchMode;
+  render();
+}
+function onUsePowerClick(){
+  if(!myTurnState || myTurnState.drawn.source!=='deck') return;
+  const rank = myTurnState.drawn.card.rank;
+  if(!isPower(rank)) return;
+  draft.discard.push(myTurnState.drawn.card);
+  let need;
+  if(rank===7||rank===8) need=[{mode:'own', label:'Choose one of YOUR cards to peek at.'}];
+  else if(rank===9||rank===10) need=[{mode:'opp', label:'Choose an opponent\'s card to spy on.'}];
+  else if(rank===11) need=[{mode:'own', label:'Choose one of YOUR cards to trash (remove permanently).'}];
+  else if(rank===12) need=[{mode:'own', label:'Choose one of YOUR cards for the blind swap.'},{mode:'opp', label:'Now choose an opponent\'s card to swap with.'}];
+  else if(rank===13) need=[{mode:'opp-player', label:'Choose which opponent to give a card to.'}];
+  myTurnState.pendingPower = {rank, need, picks:[]};
+  myTurnState.drawn = null;
+  render();
+}
+function onGridSlotClick(ownerId, idx){
+  if(myBurnPicking && ownerId===myId){
+    const grid = S.grids[myId];
+    if(grid[idx]===null) return;
+    resolveBurnWindow({pid:myId, slotIdx:idx});
+    return;
+  }
+  if(!myTurnState) return;
+  if(myTurnState.pendingPower){
+    const pp = myTurnState.pendingPower;
+    const step = pp.need[pp.picks.length];
+    const isOwn = ownerId===myId;
+    if(step.mode==='own' && !isOwn) return;
+    if(step.mode==='opp' && isOwn) return;
+    if(step.mode==='opp-player'){
+      if(isOwn) return;
+      pp.picks.push({pid:ownerId});
+      resolvePower();
+      return;
+    }
+    const grid = draft.grids[ownerId];
+    if(grid[idx]===null) return;
+    pp.picks.push({pid:ownerId, idx});
+    if(pp.picks.length < pp.need.length){ render(); return; }
+    resolvePower();
+    return;
+  }
+  if(myTurnState.matchMode){
+    if(ownerId!==myId) return;
+    if(draft.grids[myId][idx]===null) return;
+    resolveMatchAttempt(idx);
+    return;
+  }
+  if(myTurnState.drawn && ownerId===myId){
+    performMySwap(idx);
+    return;
+  }
+}
+function resolvePower(){
+  const {rank, picks} = myTurnState.pendingPower;
+  if(rank===7||rank===8){
+    const {pid, idx} = picks[0];
+    revealTemporarily(pid, idx, 2600);
+    draft.logAdds.push(`${nameOf(myId)} peeked at one of their own cards.`);
+  } else if(rank===9||rank===10){
+    const {pid, idx} = picks[0];
+    revealTemporarily(pid, idx, 2600);
+    draft.logAdds.push(`${nameOf(myId)} spied on one of ${nameOf(pid)}'s cards.`);
+  } else if(rank===11){
+    const {idx} = picks[0];
+    const removed = draft.grids[myId][idx];
+    draft.grids[myId][idx]=null;
+    draft.discard.push(removed);
+    draft.logAdds.push(`${nameOf(myId)} trashed one of their own cards.`);
+  } else if(rank===12){
+    const a = picks[0], b = picks[1];
+    const tmp = draft.grids[a.pid][a.idx];
+    draft.grids[a.pid][a.idx] = draft.grids[b.pid][b.idx];
+    draft.grids[b.pid][b.idx] = tmp;
+    draft.logAdds.push(`${nameOf(myId)} performed a blind swap with ${nameOf(b.pid)} — nobody looked!`);
+  } else if(rank===13){
+    const {pid} = picks[0];
+    const myGrid = draft.grids[myId];
+    const gIdx = myGrid.findIndex(c=>c!==null);
+    if(gIdx===-1){ draft.logAdds.push(`${nameOf(myId)} had no card to give.`); }
+    else {
+      const card = myGrid[gIdx];
+      const success = giveCardTo(draft, pid, card);
+      if(success){ myGrid[gIdx]=null; draft.logAdds.push(`${nameOf(myId)} gave a card to ${nameOf(pid)}!`); }
+      else draft.logAdds.push(`${nameOf(pid)}'s grid is full — the Give has no effect.`);
+    }
+  }
+  const wasReveal = rank===7||rank===8||rank===9||rank===10;
+  commitDraft({}).then(()=>{
+    if(wasReveal) setTimeout(()=>afterActionCommitted(), 2700);
+    else afterActionCommitted();
+  });
+  myTurnState.pendingPower=null;
+}
+let tempRevealLocal = null;
+function revealTemporarily(pid, idx, ms){
+  tempRevealLocal = {pid, idx};
+  render();
+  setTimeout(()=>{ tempRevealLocal=null; render(); }, ms);
+}
+function resolveMatchAttempt(idx){
+  const guessed = draft.grids[myId][idx];
+  const drawnCard = myTurnState.drawn.card;
+  if(guessed.rank===drawnCard.rank){
+    draft.grids[myId][idx]=null;
+    draft.discard.push(drawnCard);
+    draft.logAdds.push(`${nameOf(myId)} matched a ${drawnCard.rank}! Both cards discarded.`);
+  } else {
+    draft.discard.push(guessed);
+    draft.grids[myId][idx]=drawnCard;
+    draft.logAdds.push(`${nameOf(myId)}'s match failed — the drawn card replaces their guess.`);
+  }
+  myTurnState.drawn=null; myTurnState.matchMode=false;
+  commitDraft({}).then(()=>afterActionCommitted());
+}
+function performMySwap(idx){
+  const {card, source} = myTurnState.drawn;
+  placeInGrid(draft, myId, idx, card);
+  draft.logAdds.push(source==='discard' ? `${nameOf(myId)} swapped the discard card into their grid.` : `${nameOf(myId)} swapped the drawn card into their grid.`);
+  myTurnState.drawn=null;
+  commitDraft({}).then(()=>afterActionCommitted());
+}
+
+/* ============ RENDER ============ */
+function cardBackHTML(){ return `<div class="card-face card-back"><svg viewBox="0 0 100 100"><use href="#star8"/></svg></div>`; }
+function cardFrontHTML(card){
+  const label = isPower(card.rank)?POWER_LABELS[card.rank]:"";
+  return `<div class="card-face card-front"><div class="rank">${card.rank}</div><div class="power-label">${label}</div></div>`;
+}
+function currentGridsView(){ return draft ? draft.grids : S.grids; }
+
+function renderGridFor(pid, containerId){
+  const el = document.getElementById(containerId);
+  const grid = currentGridsView()[pid];
+  if(!grid){ el.innerHTML=''; return; }
+  let selectable = ()=>false;
+  if(myBurnPicking && pid===myId){
+    selectable = (i)=>grid[i]!==null;
+  } else if(myTurnState && myTurnState.pendingPower){
+    const step = myTurnState.pendingPower.need[myTurnState.pendingPower.picks.length];
+    if(step.mode!=='opp-player'){
+      const isOwn = pid===myId;
+      if((step.mode==='own'&&isOwn)||(step.mode==='opp'&&!isOwn)) selectable=(i)=>grid[i]!==null;
+    }
+  } else if(myTurnState && myTurnState.matchMode && pid===myId){
+    selectable = (i)=>grid[i]!==null;
+  } else if(myTurnState && myTurnState.drawn && pid===myId){
+    selectable = ()=>true;
+  }
+  el.innerHTML = grid.map((card,i)=>{
+    if(card===null){
+      const sel = selectable(i);
+      return `<div class="card-slot empty-slot ${sel?'selectable':''}" data-owner="${pid}" data-idx="${i}"></div>`;
+    }
+    const isTemp = tempRevealLocal && tempRevealLocal.pid===pid && tempRevealLocal.idx===i;
+    const isFinal = S.status==='reveal'||S.status==='gameover';
+    const flipped = isTemp || isFinal || (pid===myId && S.status==='playing' && !finishedPeek);
+    const sel = selectable(i);
+    return `<div class="card-slot ${sel?'selectable':''}" data-owner="${pid}" data-idx="${i}">
+      <div class="card ${flipped?'flipped':''}">${cardBackHTML()}${cardFrontHTML(card)}</div>
+    </div>`;
+  }).join('');
+  el.querySelectorAll('.card-slot').forEach(elm=>{
+    elm.addEventListener('click', ()=>onGridSlotClick(elm.dataset.owner, parseInt(elm.dataset.idx)));
+  });
+}
+
+function renderOpponents(){
+  const row = document.getElementById('oppRow');
+  const others = S.playerOrder.filter(pid=>pid!==myId);
+  row.innerHTML = others.map(pid=>{
+    const containerId = 'grid_'+pid;
+    return `<div class="zone" id="zone_${pid}">
+      <div class="player-label"><span class="turn-dot ${S.playerOrder[S.current]===pid && S.status==='playing'?'active':''}"></span>
+      <b>${nameOf(pid)}</b><span class="score-tag">Total: ${(S.players[pid]&&S.players[pid].cumulative)||0}</span></div>
+      <div class="grid-cards" id="${containerId}"></div>
+    </div>`;
+  }).join('');
+  others.forEach(pid=>renderGridFor(pid, 'grid_'+pid));
+
+  // opp-player targeting (Give): make whole zone clickable
+  if(myTurnState && myTurnState.pendingPower){
+    const step = myTurnState.pendingPower.need[myTurnState.pendingPower.picks.length];
+    if(step && step.mode==='opp-player'){
+      others.forEach(pid=>{
+        const z = document.getElementById('zone_'+pid);
+        if(z){ z.classList.add('target-selectable'); z.onclick=()=>onGridSlotClick(pid, -1); }
+      });
+    }
+  }
+}
+
+function renderControls(){
+  const el = document.getElementById('controls');
+  const centerInfo = document.getElementById('centerInfo');
+  el.innerHTML=''; centerInfo.textContent='';
+  if(S.status!=='playing') return;
+
+  if(S.pendingBurn && !S.pendingBurn.resolved){
+    const eligible = S.playerOrder.filter(pid=>pid!==S.pendingBurn.actingId && pid!==(S.callerIndex!==null?S.playerOrder[S.callerIndex]:null));
+    if(eligible.includes(myId)){
+      centerInfo.textContent = `A ${S.pendingBurn.rank} was just discarded. Burn a matching card?`;
+      const b1=document.createElement('button'); b1.className='action primary'; b1.textContent='Attempt Burn';
+      b1.onclick=()=>tryClaimBurn(myId);
+      const b2=document.createElement('button'); b2.className='action ghost'; b2.textContent="No, thanks";
+      b2.onclick=()=>{}; // just let the timeout resolve naturally if they decline
+      el.appendChild(b1);
+    } else {
+      centerInfo.textContent = `A ${S.pendingBurn.rank} was just discarded — waiting to see if anyone burns...`;
+    }
+    return;
+  }
+  if(S.pendingBurn && S.pendingBurn.resolved && S.pendingBurn.claimedBy===myId && myBurnPicking){
+    centerInfo.textContent = `Tap one of your cards to burn as a ${S.pendingBurn.rank}.`;
+    const cancel=document.createElement('button'); cancel.className='action ghost'; cancel.textContent='Cancel'; cancel.onclick=cancelBurnClaim;
+    el.appendChild(cancel);
+    return;
+  }
+  if(S.pendingBurn && S.pendingBurn.resolved && S.pendingBurn.claimedBy!==myId){
+    centerInfo.textContent = `${nameOf(S.pendingBurn.claimedBy)} is attempting a burn...`;
+    return;
+  }
+
+  if(!isMyTurn() && !myTurnState){
+    const curName = S.playerOrder && S.playerOrder[S.current] ? nameOf(S.playerOrder[S.current]) : '...';
+    centerInfo.textContent = `Waiting for ${curName}...`;
+    return;
+  }
+
+  if(myTurnState && myTurnState.pendingPower){
+    const step = myTurnState.pendingPower.need[myTurnState.pendingPower.picks.length];
+    centerInfo.textContent = step.label;
+    return;
+  }
+  if(myTurnState && myTurnState.matchMode){
+    centerInfo.textContent = "Tap one of YOUR cards to attempt a match. Wrong guess = forced swap.";
+    const cancel=document.createElement('button'); cancel.className='action ghost'; cancel.textContent='Cancel Match'; cancel.onclick=onToggleMatchMode;
+    el.appendChild(cancel);
+    return;
+  }
+  if(!myTurnState){
+    centerInfo.textContent = "Your turn — draw a card, or call Jalal.";
+    const b1=document.createElement('button'); b1.className='action primary'; b1.textContent='Draw from Deck'; b1.onclick=onDrawDeckClick;
+    const b2=document.createElement('button'); b2.className='action'; b2.textContent='Take Discard ('+(S.discard.length?S.discard[S.discard.length-1].rank:'-')+')';
+    b2.disabled = !S.discard.length; b2.onclick=onDrawDiscardClick;
+    const b3=document.createElement('button'); b3.className='action danger'; b3.textContent='Call Jalal!'; b3.onclick=onCallJalalClick;
+    el.appendChild(b1); el.appendChild(b2); el.appendChild(b3);
+    return;
+  }
+  if(myTurnState.drawn){
+    const {card, source} = myTurnState.drawn;
+    centerInfo.textContent = source==='discard' ? `You must swap this ${card.rank} into your grid.` :
+      (isPower(card.rank) ? `You drew a ${card.rank} (${POWER_LABELS[card.rank]}). Swap it in, use its power, or discard it.` : `You drew a ${card.rank}. Swap it in or discard it.`);
+    if(source==='deck'){
+      if(isPower(card.rank)){
+        const bp=document.createElement('button'); bp.className='action primary'; bp.textContent='Use Power: '+POWER_LABELS[card.rank]; bp.onclick=onUsePowerClick;
+        el.appendChild(bp);
+      }
+      const bm=document.createElement('button'); bm.className='action'; bm.textContent='Attempt Match'; bm.onclick=onToggleMatchMode; el.appendChild(bm);
+      const bd=document.createElement('button'); bd.className='action ghost'; bd.textContent='Discard'; bd.onclick=onDiscardDrawnClick; el.appendChild(bd);
+    }
+    const hint=document.createElement('div');
+    hint.style.cssText='width:100%;text-align:center;font-size:11.5px;color:var(--cream-dim);margin-top:2px;';
+    hint.textContent='Tap a card in your grid below to swap it in.';
+    el.appendChild(hint);
+  }
+}
+
+function updateDiscardDisplay(){
+  const top = S.discard && S.discard.length ? S.discard[S.discard.length-1] : null;
+  if(top){
+    document.getElementById('discardRank').textContent = top.rank;
+    document.getElementById('discardPower').textContent = isPower(top.rank)?POWER_LABELS[top.rank]:'';
+  }
+  const blocked = !top || !isMyTurn() || !!myTurnState || S.status!=='playing';
+  document.getElementById('discardPileSlot').classList.toggle('disabled', blocked);
+  document.getElementById('deckCount').textContent = (S.deck||[]).length;
+  document.getElementById('drawPileSlot').classList.toggle('disabled', blocked);
+}
+
+let finishedPeek = false;
+let peekArmedForRound = -1;
+
+function render(){
+  if(!S) return;
+  if(S.status==='lobby'){ showLobby(); return; }
+  clearOverlay();
+  document.getElementById('table').style.display='';
+  document.getElementById('logWrap').style.display='';
+
+  if(peekArmedForRound !== S.round){
+    peekArmedForRound = S.round;
+    finishedPeek = false;
+    runPeekPhase();
+  }
+
+  document.getElementById('myNameLabel').textContent = nameOf(myId)+' (You)';
+  document.getElementById('myScoreTag').textContent = 'Total: '+((S.players[myId]&&S.players[myId].cumulative)||0);
+  document.getElementById('myTurnDot').classList.toggle('active', S.status==='playing' && S.playerOrder[S.current]===myId);
+  document.getElementById('phaseTag').textContent = S.status==='playing' ? (S.pendingBurn?'Burn Opportunity':(S.playerOrder[S.current]===myId?'Your Turn':'Waiting')) : (S.status==='reveal'?'Round Over':'');
+
+  renderOpponents();
+  renderGridFor(myId, 'myGrid');
+  updateDiscardDisplay();
+  renderControls();
+
+  document.getElementById('drawPileSlot').onclick = ()=>{ if(isMyTurn() && !myTurnState) onDrawDeckClick(); };
+  document.getElementById('discardPileSlot').onclick = ()=>{ if(isMyTurn() && !myTurnState) onDrawDiscardClick(); };
+
+  const logEl = document.getElementById('log');
+  logEl.innerHTML = (S.log||[]).map(m=>`<div>${m}</div>`).join('');
+  logEl.scrollTop = logEl.scrollHeight;
+
+  if(pendingBurnCheckQueued) maybeOpenBurnWindow();
+  armBurnTimeoutIfNeeded();
+
+  if(S.status==='reveal') showRevealOverlay();
+  if(S.status==='gameover') showGameOverOverlay();
+}
+
+function runPeekPhase(){
+  let remaining=5;
+  const myGrid = S.grids[myId];
+  const bottom = [myGrid[2], myGrid[3]];
+  const tick=()=>{
+    const root = document.getElementById('overlayRoot');
+    root.innerHTML = `<div class="overlay"><div class="modal">
+      <h2>Memorize Phase</h2>
+      <p>Here are your bottom two cards. Memorize them &mdash; they'll flip face-down when the timer runs out!</p>
+      <div style="display:flex;justify-content:center;gap:16px;margin:14px 0;">
+        <div class="card-slot" style="margin:0;"><div class="card flipped">${cardBackHTML()}${cardFrontHTML(bottom[0])}</div></div>
+        <div class="card-slot" style="margin:0;"><div class="card flipped">${cardBackHTML()}${cardFrontHTML(bottom[1])}</div></div>
+      </div>
+      <div class="big-num">${remaining}</div>
+    </div></div>`;
+    if(remaining<=0){ finishedPeek=true; clearOverlay(); render(); return; }
+    remaining--; setTimeout(tick,1000);
+  };
+  tick();
+}
+
+/* ============ OVERLAYS ============ */
+function clearOverlay(){ document.getElementById('overlayRoot').innerHTML=''; }
+
+function showLobby(){
+  document.getElementById('table').style.display='none';
+  document.getElementById('logWrap').style.display='none';
+  const root = document.getElementById('overlayRoot');
+  const order = S.playerOrder||[];
+  const isHost = S.hostId===myId;
+  const url = location.href.split('?')[0]+'?room='+roomCode;
+  root.innerHTML = `
+  <div class="overlay"><div class="modal">
+    <h2>Room Lobby</h2>
+    <div class="code-box">${roomCode}</div>
+    <p>Share this code (or the link) with your friends.</p>
+    <div class="controls" style="margin-bottom:10px;">
+      <button class="action ghost" id="copyCodeBtn">Copy Code</button>
+      <button class="action ghost" id="copyLinkBtn">Copy Invite Link</button>
+    </div>
+    <ul class="lobby-list">${order.map(pid=>`<li><span>${nameOf(pid)}${pid===S.hostId?' (host)':''}${pid===myId?' — you':''}</span></li>`).join('')}</ul>
+    <p style="font-size:12px;">${order.length<2?'Waiting for at least one more player...':'Ready to start! 2-4 players supported.'}</p>
+    <div class="controls" style="margin-top:10px;">
+      ${isHost?`<button class="action primary" id="startGameBtn" ${order.length<2?'disabled':''}>Start Game</button>`:'<span style="color:var(--cream-dim);font-size:13px;">Waiting for the host to start...</span>'}
+    </div>
+  </div></div>`;
+  document.getElementById('copyCodeBtn').onclick=()=>{ navigator.clipboard.writeText(roomCode); };
+  document.getElementById('copyLinkBtn').onclick=()=>{ navigator.clipboard.writeText(url); };
+  if(isHost) document.getElementById('startGameBtn').onclick=startGame;
+}
+
+function showRevealOverlay(){
+  const root = document.getElementById('overlayRoot');
+  const order = S.playerOrder;
+  const sums = S.roundSums||{}; const penalty = S.roundPenalty||{};
+  let minVal = Math.min(...order.map(pid=>sums[pid]));
+  const winners = order.filter(pid=>sums[pid]===minVal);
+  const isHost = S.hostId===myId;
+  root.innerHTML = `<div class="overlay"><div class="modal">
+    <h2>Round ${S.round} Reveal</h2>
+    <div class="reveal-grid" style="display:flex;justify-content:center;gap:18px;margin:14px 0;flex-wrap:wrap;">
+      ${order.map(pid=>`<div style="display:flex;flex-direction:column;align-items:center;gap:6px;">
+        <div style="font-family:'Cinzel',serif;font-size:12px;color:var(--cream-dim);text-transform:uppercase;">${nameOf(pid)}${pid===myId?' (you)':''}</div>
+        <div style="font-family:'Space Grotesk',sans-serif;font-size:26px;font-weight:700;color:${penalty[pid]?'var(--danger-bright)':'var(--gold-bright)'};">${sums[pid]}</div>
+      </div>`).join('')}
+    </div>
+    <div class="winner-banner">${winners.length>1?'Tie between '+winners.map(nameOf).join(' & '):nameOf(winners[0])+' won the round!'}</div>
+    <p>Running totals: ${order.map(pid=>nameOf(pid)+': '+((S.players[pid]&&S.players[pid].cumulative)||0)).join(' | ')} (first to ${CALL_TARGET} loses)</p>
+    <div class="controls" style="margin-top:10px;">
+      ${isHost?'<button class="action primary" id="continueBtn">Continue</button>':'<span style="color:var(--cream-dim);font-size:13px;">Waiting for the host to continue...</span>'}
+    </div>
+  </div></div>`;
+  if(isHost) document.getElementById('continueBtn').onclick = ()=>{
+    const anyOver = order.some(pid=>(S.players[pid].cumulative)>=CALL_TARGET);
+    if(anyOver) roomRef.update({status:'gameover'});
+    else nextRound();
+  };
+}
+function showGameOverOverlay(){
+  const root = document.getElementById('overlayRoot');
+  const order = S.playerOrder;
+  const sorted = order.slice().sort((a,b)=>(S.players[a].cumulative)-(S.players[b].cumulative));
+  const isHost = S.hostId===myId;
+  root.innerHTML = `<div class="overlay"><div class="modal">
+    <h2>Match Over</h2>
+    <ul class="lobby-list">${sorted.map((pid,i)=>`<li><span>${i+1}. ${nameOf(pid)}${pid===myId?' (you)':''}</span><span>${S.players[pid].cumulative}</span></li>`).join('')}</ul>
+    <div class="winner-banner">${nameOf(sorted[0])} wins the match!</div>
+    <div class="controls" style="margin-top:10px;">
+      ${isHost?'<button class="action primary" id="newMatchBtn">New Match (same room)</button>':'<span style="color:var(--cream-dim);font-size:13px;">Waiting for the host...</span>'}
+    </div>
+  </div></div>`;
+  if(isHost) document.getElementById('newMatchBtn').onclick = newMatch;
+}
+
+function showRulesOverlay(){
+  const root = document.getElementById('overlayRoot');
+  root.innerHTML = `<div class="overlay"><div class="modal rules-modal">
+    <h2 style="text-align:center;">How to Play</h2>
+    <h3>Goal</h3><p>End the round with the lowest total sum of cards in your face-down grid.</p>
+    <h3>Setup</h3><p>Each player starts with 4 cards face-down. You get 5 seconds to peek at your bottom two before the round starts.</p>
+    <h3>Your Turn</h3>
+    <ul>
+      <li><b>Draw from the Deck</b> (private): swap it in, use its power (rank 7&ndash;13), attempt a Match, or discard it.</li>
+      <li><b>Take the Discard</b> (public): you must swap it into your grid.</li>
+      <li><b>Call Jalal!</b> instead of drawing, if you think you have the lowest sum. Your grid locks, everyone else gets one final turn, then all cards are revealed. If you don't have the lowest sum, your total is doubled!</li>
+    </ul>
+    <h3>Powers</h3>
+    <ul>
+      <li><b>7/8 Self-Peek:</b> view one of your own cards.</li>
+      <li><b>9/10 Spy:</b> view one of an opponent's cards.</li>
+      <li><b>11 Trash:</b> permanently discard one of your own cards (leaves an empty gap).</li>
+      <li><b>12 Blind Swap:</b> swap one of your cards with an opponent's, without looking.</li>
+      <li><b>13 Give:</b> hand one of your cards to an opponent (fills their empty gap, or adds a new slot).</li>
+    </ul>
+    <h3>Matching &amp; Burning</h3>
+    <p>After a deck draw, attempt a Match against your own grid: right and both cards discard, wrong and the drawn card forces a swap. Whenever ANY card lands on the discard pile, everyone except the discarder (and the locked caller) can try to Burn a same-rank card of their own against it — same win/lose rules.</p>
+    <h3>Empty Slots</h3>
+    <p>Removed cards just leave an empty gap — nothing else ever shifts position, so your memory stays reliable.</p>
+    <h3>Scoring</h3><p>Each round's sum adds to your running total. First to ${CALL_TARGET} ends the match — lowest total wins.</p>
+    <div class="controls" style="margin-top:14px;"><button class="action primary" id="closeRules">Got it</button></div>
+  </div></div>`;
+  document.getElementById('closeRules').onclick = ()=>{ if(!S) showEntryScreen(); else render(); };
+}
+document.getElementById('helpBtn').addEventListener('click', showRulesOverlay);
+
+/* ============ ENTRY SCREEN ============ */
+function showEntryScreen(){
+  const root = document.getElementById('overlayRoot');
+  const params = new URLSearchParams(location.search);
+  const prefillRoom = params.get('room')||'';
+  root.innerHTML = `<div class="overlay"><div class="modal">
+    <div style="display:flex;justify-content:center;margin-bottom:6px;"><svg viewBox="0 0 100 100" style="width:48px;height:48px;fill:var(--gold-bright);"><use href="#star8"/></svg></div>
+    <h2>JALAL NUMBERS ONLINE</h2>
+    <p>Play live with 2-4 friends using a room code.</p>
+    <input class="textin" id="nameInput" placeholder="Your name" value="${myName}" style="margin:8px 0;">
+    <div class="controls">
+      <button class="action primary" id="createBtn" ${CONFIG_IS_PLACEHOLDER?'disabled':''}>Create Room</button>
+    </div>
+    <p style="font-size:12px;margin-top:14px;">Have a code?</p>
+    <input class="textin" id="codeInput" placeholder="Room code" value="${prefillRoom}" style="margin:8px 0;text-transform:uppercase;">
+    <div class="controls">
+      <button class="action" id="joinBtn" ${CONFIG_IS_PLACEHOLDER?'disabled':''}>Join Room</button>
+      <button class="action ghost" id="rulesBtn">Full Rules</button>
+    </div>
+  </div></div>`;
+  document.getElementById('createBtn').onclick=()=>{
+    const name = document.getElementById('nameInput').value.trim()||'Player';
+    createRoom(name);
+  };
+  document.getElementById('joinBtn').onclick=()=>{
+    const name = document.getElementById('nameInput').value.trim()||'Player';
+    const code = document.getElementById('codeInput').value.trim();
+    if(!code) return;
+    joinRoom(code, name);
+  };
+  document.getElementById('rulesBtn').onclick=showRulesOverlay;
+}
+
+/* ============ BOOT ============ */
+showEntryScreen();
+
+})();
+</script>
+</body>
+</html>
