@@ -151,6 +151,11 @@
     perspective:600px;
     cursor:default;
   }
+  .card-slot.empty-slot{
+    border:1.5px dashed var(--felt-line);
+    border-radius:9px;
+    opacity:.55;
+  }
   .card{
     width:100%;height:100%;
     position:relative;
@@ -200,12 +205,16 @@
     box-shadow:0 0 0 2px var(--gold-bright), 0 6px 14px rgba(0,0,0,.4);
     cursor:pointer;
   }
+  .card-slot.empty-slot.selectable{
+    border-color:var(--gold-bright);
+    box-shadow:0 0 0 2px var(--gold-bright);
+    cursor:pointer;
+  }
   .card-slot.selectable{animation: pulseSlot 1.4s infinite ease-in-out;}
   @keyframes pulseSlot{
     0%,100%{filter:brightness(1);}
     50%{filter:brightness(1.18);}
   }
-  .card-slot.flash .card-back{box-shadow:0 0 0 3px var(--gold-bright);}
 
   .empty-slot-hint{
     grid-column:1/-1;
@@ -472,7 +481,8 @@ function shuffle(arr){
   return arr;
 }
 function isPower(rank){ return rank>=7 && rank<=13; }
-function gridSum(grid){ return grid.reduce((s,c)=>s+c.rank,0); }
+function gridSum(grid){ return grid.reduce((s,c)=>s+(c?c.rank:0),0); }
+function activeCount(grid){ return grid.filter(c=>c!==null).length; }
 
 /* ============ GAME LIFECYCLE ============ */
 function initMatch(){
@@ -503,6 +513,7 @@ function startRound(){
   S.hasDrawnThisTurn = false;
   S.drawn = null;        // {card, source: 'deck'|'discard'}
   S.pendingPower = null; // {rank, need:[...], picks:[]}
+  S.pendingBurn = null;  // {reactingIdx, stage:'offer'|'pick'}
   S.matchMode = false;
   S.callerIndex = null;
   S.finalTurnFor = null; // index of player who must take the single final turn
@@ -545,6 +556,7 @@ function startTurn(playerIdx){
   S.hasDrawnThisTurn = false;
   S.drawn = null;
   S.pendingPower = null;
+  S.pendingBurn = null;
   S.matchMode = false;
   render();
   if(!S.players[playerIdx].isHuman){
@@ -567,6 +579,23 @@ function reshuffle(){
 function toDiscard(card){
   S.discard.push(card);
 }
+// Places newCard into a grid slot. Any existing card there goes to the
+// discard pile. This never shifts any OTHER slot — positions always stay put.
+function placeInGrid(playerIdx, idx, newCard){
+  const grid = S.players[playerIdx].grid;
+  const old = grid[idx];
+  if(old) toDiscard(old);
+  grid[idx] = newCard;
+}
+// Hands a card to a player: fills their first empty gap, or adds a new
+// slot if they have room (max 6 active cards). Returns false if full.
+function giveCardTo(receiverIdx, card){
+  const grid = S.players[receiverIdx].grid;
+  const gapIdx = grid.findIndex(c=>c===null);
+  if(gapIdx!==-1){ grid[gapIdx]=card; return true; }
+  if(grid.length<MAX_GRID){ grid.push(card); return true; }
+  return false;
+}
 
 /* ============ TURN ENDING / ROUND FLOW ============ */
 function endTurn(){
@@ -580,6 +609,73 @@ function endTurn(){
   startTurn(next);
 }
 
+// Called after any turn's discard-producing action settles. Gives the
+// OTHER (non-acting) player one chance to "burn" a matching card against
+// whatever now sits on top of the discard pile, before the turn passes.
+function checkBurnThenEndTurn(actingIdx){
+  const reactingIdx = actingIdx===0?1:0;
+  if(S.callerIndex===reactingIdx){ endTurn(); return; } // locked grid can't react
+  if(!S.discard.length){ endTurn(); return; }
+  const reactingGrid = S.players[reactingIdx].grid;
+  if(activeCount(reactingGrid)===0){ endTurn(); return; }
+
+  if(reactingIdx===1){
+    // AI only burns when it is genuinely certain — it never guesses.
+    setTimeout(()=>{
+      const topRank = S.discard[S.discard.length-1].rank;
+      let idx=-1;
+      reactingGrid.forEach((c,i)=>{
+        if(idx===-1 && c && S.aiKnownOwnIds.has(c.id) && c.rank===topRank) idx=i;
+      });
+      if(idx!==-1){
+        pushLog(`AI Opponent burns a matching <b>${topRank}</b>!`);
+        resolveBurnSuccess(1, idx);
+        render();
+      }
+      setTimeout(endTurn, idx!==-1?500:150);
+    }, 550);
+    return;
+  }
+
+  // Human reacting: offer the choice.
+  S.pendingBurn = {reactingIdx:0};
+  render();
+}
+
+function resolveBurnSuccess(ownerIdx, slotIdx){
+  const grid = S.players[ownerIdx].grid;
+  const card = grid[slotIdx];
+  grid[slotIdx] = null;
+  toDiscard(card);
+}
+
+function onBurnOfferAccept(){
+  S.pendingBurn = {reactingIdx:0, stage:'pick'};
+  render();
+}
+function onBurnOfferSkip(){
+  S.pendingBurn = null;
+  render();
+  endTurn();
+}
+function resolveBurnAttempt(slotIdx){
+  const topCard = S.discard[S.discard.length-1];
+  const human = S.players[0];
+  const myCard = human.grid[slotIdx];
+  if(myCard.rank === topCard.rank){
+    resolveBurnSuccess(0, slotIdx);
+    pushLog(`You correctly burned a matching <b>${topCard.rank}</b>!`);
+  } else {
+    S.discard.pop();
+    human.grid[slotIdx] = topCard;
+    toDiscard(myCard);
+    pushLog(`Burn failed — that wasn't a ${topCard.rank}. Your card is discarded and the ${topCard.rank} takes its place, face-down.`);
+  }
+  S.pendingBurn = null;
+  render();
+  setTimeout(endTurn, 500);
+}
+
 function callJalal(playerIdx){
   S.callerIndex = playerIdx;
   const otherIdx = playerIdx===0?1:0;
@@ -591,7 +687,6 @@ function callJalal(playerIdx){
 
 function triggerReveal(){
   S.view = 'reveal';
-  S.players.forEach(p=>{});
   let sums = S.players.map(p=>gridSum(p.grid));
   let penalty = [false,false];
   if(S.callerIndex!==null){
@@ -634,25 +729,29 @@ function aiValue(card, isOwn){
   return known ? card.rank : ESTIMATE;
 }
 function aiWorstSlot(grid, isOwn){
-  let idx=0,val=-1;
-  grid.forEach((c,i)=>{ const v=aiValue(c,isOwn); if(v>val){val=v;idx=i;} });
+  let idx=-1,val=-1;
+  grid.forEach((c,i)=>{
+    if(c===null) return;
+    const v=aiValue(c,isOwn);
+    if(v>val){val=v;idx=i;}
+  });
   return idx;
 }
 function aiFirstUnknownSlot(grid, isOwn){
   const set = isOwn?S.aiKnownOwnIds:S.aiKnownOppIds;
-  for(let i=0;i<grid.length;i++) if(!set.has(grid[i].id)) return i;
-  return 0;
+  for(let i=0;i<grid.length;i++) if(grid[i]!==null && !set.has(grid[i].id)) return i;
+  for(let i=0;i<grid.length;i++) if(grid[i]!==null) return i;
+  return -1;
 }
 function aiKnownFraction(){
-  const grid = S.players[1].grid;
+  const grid = S.players[1].grid.filter(c=>c!==null);
   if(grid.length===0) return 1;
   let k=0;
   grid.forEach(c=>{ if(S.aiKnownOwnIds.has(c.id)) k++; });
   return k/grid.length;
 }
 function aiEstimatedSum(){
-  const grid = S.players[1].grid;
-  return grid.reduce((s,c)=>s+aiValue(c,true),0);
+  return S.players[1].grid.reduce((s,c)=>s+(c?aiValue(c,true):0),0);
 }
 
 /* ============ AI TURN LOGIC ============ */
@@ -664,7 +763,7 @@ function aiTakeTurn(){
   if(S.finalTurnFor !== 1){
     const estSum = aiEstimatedSum();
     const knownFrac = aiKnownFraction();
-    const threshold = Math.max(6, ai.grid.length*3);
+    const threshold = Math.max(6, activeCount(ai.grid)*3);
     if(S.turnCount>=3 && knownFrac>=0.65 && estSum<=threshold){
       pushLog(`AI Opponent calls <b style="color:var(--gold-bright)">JALAL!</b>`);
       render();
@@ -675,15 +774,16 @@ function aiTakeTurn(){
 
   // 2. Decide draw source
   const discardTop = S.discard[S.discard.length-1];
-  const worstIdx = aiWorstSlot(ai.grid,true);
-  const worstVal = ai.grid.length? aiValue(ai.grid[worstIdx],true) : 99;
-  const discardIsGood = ai.grid.length>0 && (discardTop.rank<=3 || discardTop.rank < worstVal-1);
+  const worstIdx0 = aiWorstSlot(ai.grid,true);
+  const worstVal0 = worstIdx0!==-1 ? aiValue(ai.grid[worstIdx0],true) : -1;
+  const discardIsGood = worstIdx0!==-1 && (discardTop.rank<=3 || discardTop.rank < worstVal0-1);
 
   if(discardIsGood){
     setTimeout(()=>{
       const card = S.discard.pop();
       pushLog(`AI Opponent takes the <b>${card.rank}</b> from the discard pile.`);
-      aiSwapInto(worstIdx, card, true);
+      placeInGrid(1, worstIdx0, card);
+      S.aiKnownOwnIds.add(card.id);
       finishAiTurn();
     }, 600);
     return;
@@ -697,12 +797,12 @@ function aiTakeTurn(){
     // 3a. Check for a known match
     let matchIdx = -1;
     ai.grid.forEach((c,i)=>{
-      if(matchIdx===-1 && S.aiKnownOwnIds.has(c.id) && c.rank===card.rank) matchIdx = i;
+      if(matchIdx===-1 && c && S.aiKnownOwnIds.has(c.id) && c.rank===card.rank) matchIdx = i;
     });
     if(matchIdx!==-1){
       setTimeout(()=>{
         pushLog(`AI Opponent recognizes a match and discards two cards!`);
-        ai.grid.splice(matchIdx,1);
+        ai.grid[matchIdx] = null;
         toDiscard(card);
         render();
         finishAiTurn();
@@ -723,11 +823,21 @@ function aiTakeTurn(){
 
     // 3c. Regular card: swap if improvement, else discard
     const wIdx = aiWorstSlot(ai.grid,true);
-    const wVal = ai.grid.length? aiValue(ai.grid[wIdx],true) : 99;
-    if(ai.grid.length===0 || card.rank < wVal){
+    if(wIdx===-1){
+      setTimeout(()=>{
+        pushLog(`AI Opponent discards the drawn card.`);
+        toDiscard(card);
+        render();
+        finishAiTurn();
+      },600);
+      return;
+    }
+    const wVal = aiValue(ai.grid[wIdx],true);
+    if(card.rank < wVal){
       setTimeout(()=>{
         pushLog(`AI Opponent swaps the drawn card into their grid.`);
-        aiSwapInto(wIdx, card, true);
+        placeInGrid(1, wIdx, card);
+        S.aiKnownOwnIds.add(card.id);
         finishAiTurn();
       },600);
     } else {
@@ -741,46 +851,36 @@ function aiTakeTurn(){
   }, 650);
 }
 
-function aiSwapInto(idx, newCard, known){
-  const ai = S.players[1];
-  if(ai.grid.length===0){
-    ai.grid.push(newCard);
-  } else {
-    const old = ai.grid[idx];
-    toDiscard(old);
-    ai.grid[idx]=newCard;
-  }
-  if(known) S.aiKnownOwnIds.add(newCard.id);
-  render();
-}
-
 function aiUsePower(rank){
   const ai = S.players[1];
   const human = S.players[0];
   if(rank===7||rank===8){
-    if(ai.grid.length===0) return;
     const idx = aiFirstUnknownSlot(ai.grid,true);
+    if(idx===-1) return;
     S.aiKnownOwnIds.add(ai.grid[idx].id);
     pushLog(`AI Opponent peeks at one of their own cards.`);
   } else if(rank===9||rank===10){
-    if(human.grid.length===0) return;
     const idx = aiFirstUnknownSlot(human.grid,false);
+    if(idx===-1) return;
     S.aiKnownOppIds.add(human.grid[idx].id);
     pushLog(`AI Opponent spies on one of your cards.`);
   } else if(rank===11){
-    if(ai.grid.length===0) return;
     const idx = aiWorstSlot(ai.grid,true);
+    if(idx===-1) return;
+    const removed = ai.grid[idx];
+    ai.grid[idx] = null;
+    toDiscard(removed);
     pushLog(`AI Opponent trashes one of their own cards, shrinking their grid.`);
-    ai.grid.splice(idx,1);
   } else if(rank===12){
-    if(ai.grid.length===0 || human.grid.length===0) return;
     const aIdx = aiWorstSlot(ai.grid,true);
-    // prefer a known-low opponent slot if any
-    let hIdx = 0, bestVal = 99;
+    if(aIdx===-1) return;
+    let hIdx=-1, bestVal=100;
     human.grid.forEach((c,i)=>{
+      if(c===null) return;
       const v = S.aiKnownOppIds.has(c.id) ? c.rank : ESTIMATE+1;
       if(v<bestVal){bestVal=v; hIdx=i;}
     });
+    if(hIdx===-1) return;
     pushLog(`AI Opponent blindly swaps one of their cards with one of yours!`);
     const tmp = ai.grid[aIdx];
     ai.grid[aIdx] = human.grid[hIdx];
@@ -788,21 +888,22 @@ function aiUsePower(rank){
     S.aiKnownOwnIds.delete(tmp.id);
     S.aiKnownOppIds.delete(ai.grid[aIdx].id);
   } else if(rank===13){
-    if(ai.grid.length===0) return;
-    if(human.grid.length>=MAX_GRID){
-      pushLog(`AI Opponent tries to give you a card, but your grid is full — it has no effect.`);
-      return;
-    }
     const idx = aiWorstSlot(ai.grid,true);
-    const card = ai.grid.splice(idx,1)[0];
-    human.grid.push(card);
-    pushLog(`AI Opponent gives you one of their cards! Your grid grows.`);
+    if(idx===-1) return;
+    const card = ai.grid[idx];
+    const success = giveCardTo(0, card);
+    if(success){
+      ai.grid[idx] = null;
+      pushLog(`AI Opponent gives you one of their cards! Your grid grows.`);
+    } else {
+      pushLog(`AI Opponent tries to give you a card, but your grid is full — it has no effect.`);
+    }
   }
 }
 
 function finishAiTurn(){
   render();
-  setTimeout(endTurn, 500);
+  setTimeout(()=>checkBurnThenEndTurn(1), 500);
 }
 
 /* ============ HUMAN ACTIONS ============ */
@@ -836,7 +937,7 @@ function onDiscardDrawnClick(){
   pushLog("You discarded the drawn card.");
   S.drawn = null;
   render();
-  setTimeout(endTurn, 350);
+  setTimeout(()=>checkBurnThenEndTurn(0), 350);
 }
 
 function onToggleMatchMode(){
@@ -862,10 +963,18 @@ function onUsePowerClick(){
 }
 
 function onGridSlotClick(ownerIdx, slotIdx){
-  // Power targeting takes priority
+  // Burn window takes top priority
+  if(S.pendingBurn && S.pendingBurn.stage==='pick'){
+    if(ownerIdx!==0) return;
+    if(S.players[0].grid[slotIdx]===null) return;
+    resolveBurnAttempt(slotIdx);
+    return;
+  }
+  // Power targeting
   if(S.pendingPower){
     const step = S.pendingPower.need[S.pendingPower.picks.length];
     if(step.owner!==ownerIdx) return;
+    if(S.players[ownerIdx].grid[slotIdx]===null) return;
     S.pendingPower.picks.push(slotIdx);
     if(S.pendingPower.picks.length < S.pendingPower.need.length){
       render();
@@ -877,10 +986,11 @@ function onGridSlotClick(ownerIdx, slotIdx){
   // Match attempt
   if(S.matchMode){
     if(ownerIdx!==0) return;
+    if(S.players[0].grid[slotIdx]===null) return;
     resolveMatchAttempt(slotIdx);
     return;
   }
-  // Swap (deck draw or discard draw)
+  // Swap (deck draw or discard draw) — may target an empty slot too
   if(S.drawn && ownerIdx===0){
     performHumanSwap(slotIdx);
     return;
@@ -900,7 +1010,9 @@ function resolvePower(){
     pushLog("You spied on one of the AI's cards.");
   } else if(rank===11){
     const idx = picks[0];
-    human.grid.splice(idx,1);
+    const removed = human.grid[idx];
+    human.grid[idx] = null;
+    toDiscard(removed);
     pushLog("You trashed one of your own cards, shrinking your grid.");
   } else if(rank===12){
     const hIdx = picks[0], aIdx = picks[1];
@@ -912,17 +1024,18 @@ function resolvePower(){
     pushLog("You performed a blind swap with the AI — neither of you looked!");
   } else if(rank===13){
     const idx = picks[0];
-    if(ai.grid.length>=MAX_GRID){
-      pushLog("The AI's grid is already full — your Give card has no effect.");
-    } else {
-      const card = human.grid.splice(idx,1)[0];
-      ai.grid.push(card);
+    const card = human.grid[idx];
+    const success = giveCardTo(1, card);
+    if(success){
+      human.grid[idx] = null;
       pushLog("You gave one of your cards to the AI Opponent.");
+    } else {
+      pushLog("The AI's grid is already full — your Give card has no effect.");
     }
   }
   S.pendingPower = null;
   render();
-  setTimeout(endTurn, rank===7||rank===8||rank===9||rank===10 ? 2700 : 400);
+  setTimeout(()=>checkBurnThenEndTurn(0), rank===7||rank===8||rank===9||rank===10 ? 2700 : 400);
 }
 
 function revealTemporarily(ownerIdx, slotIdx, ms){
@@ -940,7 +1053,7 @@ function resolveMatchAttempt(slotIdx){
   const drawnCard = S.drawn.card;
   if(guessed.rank === drawnCard.rank){
     pushLog(`Match! You correctly matched a ${drawnCard.rank}. Both cards are discarded.`);
-    human.grid.splice(slotIdx,1);
+    human.grid[slotIdx] = null;
     toDiscard(drawnCard);
   } else {
     pushLog(`Match failed! The drawn card (${drawnCard.rank}) replaces your guess, and your old card is revealed.`);
@@ -950,23 +1063,16 @@ function resolveMatchAttempt(slotIdx){
   S.drawn = null;
   S.matchMode = false;
   render();
-  setTimeout(endTurn, 500);
+  setTimeout(()=>checkBurnThenEndTurn(0), 500);
 }
 
 function performHumanSwap(slotIdx){
-  const human = S.players[0];
   const {card, source} = S.drawn;
-  if(human.grid.length===0){
-    human.grid.push(card);
-  } else {
-    const old = human.grid[slotIdx];
-    toDiscard(old);
-    human.grid[slotIdx] = card;
-  }
+  placeInGrid(0, slotIdx, card);
   pushLog(source==='discard' ? "You swapped the discard card into your grid." : "You swapped the drawn card into your grid.");
   S.drawn = null;
   render();
-  setTimeout(endTurn, 350);
+  setTimeout(()=>checkBurnThenEndTurn(0), 350);
 }
 
 /* ============ RENDER ============ */
@@ -986,16 +1092,22 @@ function renderGrid(containerId, ownerIdx){
     return;
   }
   let selectable = ()=>false;
-  if(S.pendingPower){
+  if(S.pendingBurn && S.pendingBurn.stage==='pick'){
+    selectable = (i)=> ownerIdx===0 && grid[i]!==null;
+  } else if(S.pendingPower){
     const step = S.pendingPower.need[S.pendingPower.picks.length];
-    selectable = (i)=> step && step.owner===ownerIdx;
+    selectable = (i)=> step && step.owner===ownerIdx && grid[i]!==null;
   } else if(S.matchMode && ownerIdx===0){
-    selectable = ()=>true;
+    selectable = (i)=> grid[i]!==null;
   } else if(S.drawn && ownerIdx===0 && S.view==='playing'){
-    selectable = ()=>true;
+    selectable = ()=>true; // empty slots can receive the drawn card too
   }
 
   el.innerHTML = grid.map((card,i)=>{
+    if(card===null){
+      const sel = selectable(i);
+      return `<div class="card-slot empty-slot ${sel?'selectable':''}" data-owner="${ownerIdx}" data-idx="${i}"></div>`;
+    }
     const isTemp = S.tempReveal && S.tempReveal.ownerIdx===ownerIdx && S.tempReveal.slotIdx===i;
     const isFinalReveal = S.view==='reveal' || S.view==='gameover';
     const flipped = isTemp || isFinalReveal;
@@ -1022,6 +1134,28 @@ function renderControls(){
   centerInfo.textContent = '';
 
   if(S.view!=='playing'){ return; }
+
+  // Burn window overrides everything else while it's open
+  if(S.pendingBurn && S.pendingBurn.reactingIdx===0){
+    const topRank = S.discard[S.discard.length-1].rank;
+    if(!S.pendingBurn.stage){
+      centerInfo.textContent = `A ${topRank} was just discarded. Burn a matching card from your grid?`;
+      const b1=document.createElement('button');
+      b1.className='action primary'; b1.textContent='Burn a Match';
+      b1.onclick=onBurnOfferAccept;
+      const b2=document.createElement('button');
+      b2.className='action ghost'; b2.textContent='No, thanks';
+      b2.onclick=onBurnOfferSkip;
+      el.appendChild(b1); el.appendChild(b2);
+    } else {
+      centerInfo.textContent = `Tap one of your cards to burn as a ${topRank}.`;
+      const cancel=document.createElement('button');
+      cancel.className='action ghost'; cancel.textContent='Cancel';
+      cancel.onclick=()=>{ S.pendingBurn=null; render(); endTurn(); };
+      el.appendChild(cancel);
+    }
+    return;
+  }
 
   if(S.current!==0){
     centerInfo.textContent = "AI Opponent is thinking...";
@@ -1106,9 +1240,10 @@ function updateDiscardDisplay(){
     document.getElementById('discardRank').textContent = top.rank;
     document.getElementById('discardPower').textContent = isPower(top.rank) ? POWER_LABELS[top.rank] : '';
   }
-  document.getElementById('discardPileSlot').classList.toggle('disabled', !top || S.current!==0 || S.hasDrawnThisTurn || S.view!=='playing');
+  const blocked = !top || S.current!==0 || S.hasDrawnThisTurn || S.view!=='playing' || !!S.pendingBurn;
+  document.getElementById('discardPileSlot').classList.toggle('disabled', blocked);
   document.getElementById('deckCount').textContent = S.deck.length;
-  document.getElementById('drawPileSlot').classList.toggle('disabled', S.current!==0 || S.hasDrawnThisTurn || S.view!=='playing');
+  document.getElementById('drawPileSlot').classList.toggle('disabled', S.current!==0 || S.hasDrawnThisTurn || S.view!=='playing' || !!S.pendingBurn);
 }
 
 function render(){
@@ -1130,14 +1265,14 @@ function render(){
     document.getElementById('aiTurnDot').classList.toggle('active', S.current===1 && S.view==='playing');
     document.getElementById('phaseTag').textContent =
       S.view==='peek' ? 'Memorize Phase' :
-      S.view==='playing' ? (S.current===0?'Your Turn':"AI's Turn") :
+      S.view==='playing' ? (S.pendingBurn ? 'Burn Opportunity' : (S.current===0?'Your Turn':"AI's Turn")) :
       S.view==='reveal' ? 'Round Over' : '';
     updateDrawnDisplay();
     updateDiscardDisplay();
     renderControls();
 
-    document.getElementById('drawPileSlot').onclick = ()=>{ if(S.view==='playing') onDrawDeckClick(); };
-    document.getElementById('discardPileSlot').onclick = ()=>{ if(S.view==='playing') onDrawDiscardClick(); };
+    document.getElementById('drawPileSlot').onclick = ()=>{ if(S.view==='playing' && !S.pendingBurn) onDrawDeckClick(); };
+    document.getElementById('discardPileSlot').onclick = ()=>{ if(S.view==='playing' && !S.pendingBurn) onDrawDiscardClick(); };
   }
 
   if(S.view==='reveal') showRevealOverlay();
@@ -1156,7 +1291,7 @@ function showStartOverlay(){
     <div class="modal start-screen">
       <div class="brand2"><svg viewBox="0 0 100 100"><use href="#star8"/></svg></div>
       <h2>JALAL NUMBERS</h2>
-      <p>Memorize your cards, deduce the value of your grid, and end each round with the lowest sum. Play power cards, swap blindly, and call <b style="color:var(--gold-bright)">"Jalal!"</b> when you think you're ahead &mdash; but be careful, a wrong call doubles your score.</p>
+      <p>Memorize your cards, deduce the value of your grid, and end each round with the lowest sum. Play power cards, swap blindly, burn matching discards, and call <b style="color:var(--gold-bright)">"Jalal!"</b> when you think you're ahead &mdash; but be careful, a wrong call doubles your score.</p>
       <p style="font-size:12px;">First to ${CALL_TARGET} points loses. Lowest total wins the match.</p>
       <div class="controls" style="margin-top:14px;">
         <button class="action primary" id="startBtn">Start Game</button>
@@ -1260,12 +1395,16 @@ function showRulesOverlay(){
       <ul>
         <li><b>7 / 8 &mdash; Self-Peek:</b> view one of your own cards.</li>
         <li><b>9 / 10 &mdash; Spy:</b> view one of the opponent's cards.</li>
-        <li><b>11 &mdash; Trash:</b> permanently discard one of your own cards (shrinks your grid).</li>
+        <li><b>11 &mdash; Trash:</b> permanently discard one of your own cards (leaves an empty gap).</li>
         <li><b>12 &mdash; Blind Swap:</b> swap one of your cards with an opponent's, without looking.</li>
-        <li><b>13 &mdash; Give:</b> hand one of your cards to your opponent (grid grows, max 6 cards).</li>
+        <li><b>13 &mdash; Give:</b> hand one of your cards to your opponent (fills an empty gap in their grid, or adds a new one, max 6 cards).</li>
       </ul>
       <h3>Matching</h3>
-      <p>After drawing from the deck, if you believe a specific grid slot matches the drawn card's rank, attempt a Match. Correct &mdash; both cards discarded, your grid shrinks. Wrong &mdash; forced swap: the drawn card replaces your guess.</p>
+      <p>After drawing from the deck, if you believe a specific grid slot matches the drawn card's rank, attempt a Match. Correct &mdash; both cards discarded, leaving an empty gap. Wrong &mdash; forced swap: the drawn card replaces your guess.</p>
+      <h3>Burning</h3>
+      <p>Whenever a card lands face-up on the discard pile, the other player gets one chance to "burn" a card of their own with the same rank against it. Correct &mdash; your card joins the discard pile too, leaving an empty gap in your grid. Wrong &mdash; your card is discarded instead, and the top discard card takes its place in your grid, face-down.</p>
+      <h3>Empty Slots</h3>
+      <p>Whenever a card leaves your grid (Trash, a successful Match, or a successful Burn), it just leaves an empty gap &mdash; every other card keeps its exact position, so your memory stays reliable. A received Give fills an empty gap first, if you have one.</p>
       <h3>Scoring</h3>
       <p>Each round, your grid sum is added to your running total. First to ${CALL_TARGET} ends the match &mdash; lowest total wins.</p>
       <div class="controls" style="margin-top:14px;"><button class="action primary" id="closeRules">Got it</button></div>
