@@ -672,8 +672,7 @@ function resolveBurnAttempt(slotIdx){
     pushLog(`Burn failed — that wasn't a ${topCard.rank}. Your card is discarded and the ${topCard.rank} takes its place, face-down.`);
   }
   S.pendingBurn = null;
-  render();
-  setTimeout(endTurn, 500);
+  endTurn(); // the turn passes straight to you, the burner
 }
 
 function callJalal(playerIdx){
@@ -973,7 +972,7 @@ function onGridSlotClick(ownerIdx, slotIdx){
   // Power targeting
   if(S.pendingPower){
     const step = S.pendingPower.need[S.pendingPower.picks.length];
-    if(step.owner!==ownerIdx) return;
+    if(!step || step.owner!==ownerIdx) return;
     if(S.players[ownerIdx].grid[slotIdx]===null) return;
     S.pendingPower.picks.push(slotIdx);
     if(S.pendingPower.picks.length < S.pendingPower.need.length){
@@ -999,6 +998,7 @@ function onGridSlotClick(ownerIdx, slotIdx){
 
 function resolvePower(){
   const {rank, picks} = S.pendingPower;
+  S.pendingPower = null; // clear first: render() must not see a finished power
   const human = S.players[0], ai = S.players[1];
   if(rank===7||rank===8){
     const idx = picks[0];
@@ -1033,7 +1033,6 @@ function resolvePower(){
       pushLog("The AI's grid is already full — your Give card has no effect.");
     }
   }
-  S.pendingPower = null;
   render();
   setTimeout(()=>checkBurnThenEndTurn(0), rank===7||rank===8||rank===9||rank===10 ? 2700 : 400);
 }
@@ -1164,7 +1163,7 @@ function renderControls(){
 
   if(S.pendingPower){
     const step = S.pendingPower.need[S.pendingPower.picks.length];
-    centerInfo.textContent = step.label;
+    if(step) centerInfo.textContent = step.label;
     return;
   }
 

@@ -433,6 +433,7 @@ function cancelBurnClaim(){
 function resolveBurnWindow(burnResult){
   beginDraft();
   let logs = [];
+  let burnedOk = false;
   if(burnResult){
     const {pid, slotIdx} = burnResult;
     const grid = draft.grids[pid];
@@ -441,6 +442,7 @@ function resolveBurnWindow(burnResult){
     if(myCard.rank === topCard.rank){
       grid[slotIdx]=null;
       draft.discard.push(myCard);
+      burnedOk = true;
       logs.push(`${nameOf(pid)} correctly burned a matching <b>${topCard.rank}</b>!`);
     } else {
       draft.discard.pop();
@@ -451,7 +453,11 @@ function resolveBurnWindow(burnResult){
   }
   draft.logAdds = logs;
   myBurnPicking = false;
-  const turnFields = computeTurnAdvanceFieldsFromDraft();
+  let turnFields = computeTurnAdvanceFieldsFromDraft();
+  // After a successful burn, the burner plays next (unless the round is in its final, post-Jalal turns)
+  if(burnResult && burnedOk && S.callerIndex===null){
+    turnFields = { current: S.playerOrder.indexOf(burnResult.pid) };
+  }
   commitDraft(Object.assign({pendingBurn:null}, turnFields));
 }
 // Same as computeTurnAdvanceFields but must reflect the just-modified grids in `draft`
@@ -534,6 +540,7 @@ function onGridSlotClick(ownerId, idx){
   if(myTurnState.pendingPower){
     const pp = myTurnState.pendingPower;
     const step = pp.need[pp.picks.length];
+    if(!step) return;
     const isOwn = ownerId===myId;
     if(step.mode==='own' && !isOwn) return;
     if(step.mode==='opp' && isOwn) return;
@@ -563,6 +570,7 @@ function onGridSlotClick(ownerId, idx){
 }
 function resolvePower(){
   const {rank, picks} = myTurnState.pendingPower;
+  myTurnState.pendingPower = null; // clear first: render() must not see a finished power
   if(rank===7||rank===8){
     const {pid, idx} = picks[0];
     revealTemporarily(pid, idx, 2600);
@@ -600,7 +608,6 @@ function resolvePower(){
     if(wasReveal) setTimeout(()=>afterActionCommitted(), 2700);
     else afterActionCommitted();
   });
-  myTurnState.pendingPower=null;
 }
 let tempRevealLocal = null;
 function revealTemporarily(pid, idx, ms){
@@ -648,7 +655,7 @@ function renderGridFor(pid, containerId){
     selectable = (i)=>grid[i]!==null;
   } else if(myTurnState && myTurnState.pendingPower){
     const step = myTurnState.pendingPower.need[myTurnState.pendingPower.picks.length];
-    if(step.mode!=='opp-player'){
+    if(step && step.mode!=='opp-player'){
       const isOwn = pid===myId;
       if((step.mode==='own'&&isOwn)||(step.mode==='opp'&&!isOwn)) selectable=(i)=>grid[i]!==null;
     }
@@ -739,7 +746,7 @@ function renderControls(){
 
   if(myTurnState && myTurnState.pendingPower){
     const step = myTurnState.pendingPower.need[myTurnState.pendingPower.picks.length];
-    centerInfo.textContent = step.label;
+    if(step) centerInfo.textContent = step.label;
     return;
   }
   if(myTurnState && myTurnState.matchMode){
