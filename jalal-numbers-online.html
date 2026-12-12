@@ -297,7 +297,8 @@ function startGame(){
   roomRef.update({
     status:'playing', round:(S.round||0)+1, deck, discard, grids,
     current:0, callerIndex:null, finalTurnQueue:null, turnCount:0,
-    pendingBurn:null, log:(S.log||[]).concat([`Round ${(S.round||0)+1} begins!`]).slice(-60)
+    // The face-up opening card can be burned by anyone (window opens after the 5s memorize phase)
+    pendingBurn:{ rank: discard[0].rank, resolved:false, claimedBy:null, actingId:null, opening:true, deadline: Date.now()+5000+BURN_WINDOW_MS }, log:(S.log||[]).concat([`Round ${(S.round||0)+1} begins!`]).slice(-60)
   });
 }
 function nextRound(){ startGame(); }
@@ -433,7 +434,6 @@ function cancelBurnClaim(){
 function resolveBurnWindow(burnResult){
   beginDraft();
   let logs = [];
-  let burnedOk = false;
   if(burnResult){
     const {pid, slotIdx} = burnResult;
     const grid = draft.grids[pid];
@@ -442,7 +442,6 @@ function resolveBurnWindow(burnResult){
     if(myCard.rank === topCard.rank){
       grid[slotIdx]=null;
       draft.discard.push(myCard);
-      burnedOk = true;
       logs.push(`${nameOf(pid)} correctly burned a matching <b>${topCard.rank}</b>!`);
     } else {
       draft.discard.pop();
@@ -453,10 +452,14 @@ function resolveBurnWindow(burnResult){
   }
   draft.logAdds = logs;
   myBurnPicking = false;
-  let turnFields = computeTurnAdvanceFieldsFromDraft();
-  // After a successful burn, the burner plays next (unless the round is in its final, post-Jalal turns)
-  if(burnResult && burnedOk && S.callerIndex===null){
-    turnFields = { current: S.playerOrder.indexOf(burnResult.pid) };
+  const n = S.playerOrder.length;
+  let turnFields = S.pendingBurn && S.pendingBurn.opening
+    ? { current: S.current }              // opening card: nobody has played yet
+    : computeTurnAdvanceFieldsFromDraft();
+  // Burning uses the burner's turn: if they'd play next, skip them (not during post-Jalal final turns)
+  if(burnResult && S.callerIndex===null && S.playerOrder[turnFields.current]===burnResult.pid){
+    turnFields = { current: (turnFields.current+1)%n };
+    logs.push(`Burning used ${nameOf(burnResult.pid)}'s turn.`);
   }
   commitDraft(Object.assign({pendingBurn:null}, turnFields));
 }
@@ -716,7 +719,7 @@ function renderControls(){
   if(S.pendingBurn && !S.pendingBurn.resolved){
     const eligible = S.playerOrder.filter(pid=>pid!==S.pendingBurn.actingId && pid!==(S.callerIndex!==null?S.playerOrder[S.callerIndex]:null));
     if(eligible.includes(myId)){
-      centerInfo.textContent = `A ${S.pendingBurn.rank} was just discarded. Burn a matching card?`;
+      centerInfo.textContent = (S.pendingBurn.opening ? `The opening card is a ${S.pendingBurn.rank}. Burn a matching card?` : `A ${S.pendingBurn.rank} was just discarded. Burn a matching card?`) + ` (Burning uses your turn.)`;
       const b1=document.createElement('button'); b1.className='action primary'; b1.textContent='Attempt Burn';
       b1.onclick=()=>tryClaimBurn(myId);
       const b2=document.createElement('button'); b2.className='action ghost'; b2.textContent="No, thanks";
@@ -773,7 +776,6 @@ function renderControls(){
         const bp=document.createElement('button'); bp.className='action primary'; bp.textContent='Use Power: '+POWER_LABELS[card.rank]; bp.onclick=onUsePowerClick;
         el.appendChild(bp);
       }
-      const bm=document.createElement('button'); bm.className='action'; bm.textContent='Attempt Match'; bm.onclick=onToggleMatchMode; el.appendChild(bm);
       const bd=document.createElement('button'); bd.className='action ghost'; bd.textContent='Discard'; bd.onclick=onDiscardDrawnClick; el.appendChild(bd);
     }
     const hint=document.createElement('div');
@@ -937,7 +939,7 @@ function showRulesOverlay(){
     <h3>Setup</h3><p>Each player starts with 4 cards face-down. You get 5 seconds to peek at your bottom two before the round starts.</p>
     <h3>Your Turn</h3>
     <ul>
-      <li><b>Draw from the Deck</b> (private): swap it in, use its power (rank 7&ndash;13), attempt a Match, or discard it.</li>
+      <li><b>Draw from the Deck</b> (private): swap it in, use its power (rank 7&ndash;13), or discard it. You can't burn on a card you drew yourself.</li>
       <li><b>Take the Discard</b> (public): you must swap it into your grid.</li>
       <li><b>Call Jalal!</b> instead of drawing, if you think you have the lowest sum. Your grid locks, everyone else gets one final turn, then all cards are revealed. If you don't have the lowest sum, your total is doubled!</li>
     </ul>
@@ -949,8 +951,8 @@ function showRulesOverlay(){
       <li><b>12 Blind Swap:</b> swap one of your cards with an opponent's, without looking.</li>
       <li><b>13 Give:</b> hand one of your cards to an opponent (fills their empty gap, or adds a new slot).</li>
     </ul>
-    <h3>Matching &amp; Burning</h3>
-    <p>After a deck draw, attempt a Match against your own grid: right and both cards discard, wrong and the drawn card forces a swap. Whenever ANY card lands on the discard pile, everyone except the discarder (and the locked caller) can try to Burn a same-rank card of their own against it — same win/lose rules.</p>
+    <h3>Burning</h3>
+    <p>Whenever a card lands on the discard pile — including the face-up opening card — everyone except the discarder (and the locked caller) can try to Burn a same-rank card of their own against it. Right: your card is discarded too, leaving a gap. Wrong: your card is discarded and the top discard takes its place, face-down. Burning uses your turn — if you'd be next, you're skipped.</p>
     <h3>Empty Slots</h3>
     <p>Removed cards just leave an empty gap — nothing else ever shifts position, so your memory stays reliable.</p>
     <h3>Scoring</h3><p>Each round's sum adds to your running total. First to ${CALL_TARGET} ends the match — lowest total wins.</p>

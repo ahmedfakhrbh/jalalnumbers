@@ -541,14 +541,32 @@ function runPeekPhase(){
       clearOverlay();
       S.view='playing';
       pushLog("Round "+S.round+" begins. You drew your opening hand.");
-      render();
-      startTurn(0);
+      openingBurn();
       return;
     }
     remaining--;
     setTimeout(tick,1000);
   };
   tick();
+}
+
+// The face-up opening card can be burned too: you get the first chance, then the AI.
+// Burning uses your turn, so if you burn here the AI plays first.
+function openingBurn(){
+  S.current = 0;
+  const reactingGrid = S.players[0].grid;
+  if(!S.discard.length || activeCount(reactingGrid)===0){ startTurn(0); return; }
+  S.pendingBurn = {reactingIdx:0, opening:true, onDone:(burned)=>{
+    if(burned){
+      pushLog("You used your first turn to burn — AI Opponent goes first.");
+      startTurn(1);
+      return;
+    }
+    S.current = 1; // show "AI is thinking" while it checks
+    render();
+    aiBurnCheck(()=>startTurn(0));
+  }};
+  render();
 }
 
 function startTurn(playerIdx){
@@ -598,20 +616,21 @@ function giveCardTo(receiverIdx, card){
 }
 
 /* ============ TURN ENDING / ROUND FLOW ============ */
-function endTurn(){
+function endTurn(nextIdx){
   S.turnCount++;
   // If this turn was the designated final turn, go straight to reveal
   if(S.finalTurnFor === S.current){
     triggerReveal();
     return;
   }
-  const next = S.current===0?1:0;
+  const next = nextIdx!==undefined ? nextIdx : (S.current===0?1:0);
   startTurn(next);
 }
 
 // Called after any turn's discard-producing action settles. Gives the
 // OTHER (non-acting) player one chance to "burn" a matching card against
 // whatever now sits on top of the discard pile, before the turn passes.
+// Burning uses the burner's turn: if they burn, the acting player goes again.
 function checkBurnThenEndTurn(actingIdx){
   const reactingIdx = actingIdx===0?1:0;
   if(S.callerIndex===reactingIdx){ endTurn(); return; } // locked grid can't react
@@ -619,27 +638,41 @@ function checkBurnThenEndTurn(actingIdx){
   const reactingGrid = S.players[reactingIdx].grid;
   if(activeCount(reactingGrid)===0){ endTurn(); return; }
 
+  const afterBurn = (burned)=>{
+    if(burned){
+      pushLog(`Burning used ${reactingIdx===0?'your':"AI Opponent's"} turn — ${actingIdx===0?'you play':'AI Opponent plays'} again.`);
+      endTurn(actingIdx);
+    } else {
+      endTurn();
+    }
+  };
+
   if(reactingIdx===1){
-    // AI only burns when it is genuinely certain — it never guesses.
-    setTimeout(()=>{
-      const topRank = S.discard[S.discard.length-1].rank;
-      let idx=-1;
-      reactingGrid.forEach((c,i)=>{
-        if(idx===-1 && c && S.aiKnownOwnIds.has(c.id) && c.rank===topRank) idx=i;
-      });
-      if(idx!==-1){
-        pushLog(`AI Opponent burns a matching <b>${topRank}</b>!`);
-        resolveBurnSuccess(1, idx);
-        render();
-      }
-      setTimeout(endTurn, idx!==-1?500:150);
-    }, 550);
+    aiBurnCheck(afterBurn);
     return;
   }
 
   // Human reacting: offer the choice.
-  S.pendingBurn = {reactingIdx:0};
+  S.pendingBurn = {reactingIdx:0, onDone:afterBurn};
   render();
+}
+
+// AI only burns when it is genuinely certain — it never guesses.
+function aiBurnCheck(done){
+  setTimeout(()=>{
+    const reactingGrid = S.players[1].grid;
+    const topRank = S.discard[S.discard.length-1].rank;
+    let idx=-1;
+    reactingGrid.forEach((c,i)=>{
+      if(idx===-1 && c && S.aiKnownOwnIds.has(c.id) && c.rank===topRank) idx=i;
+    });
+    if(idx!==-1){
+      pushLog(`AI Opponent burns a matching <b>${topRank}</b>!`);
+      resolveBurnSuccess(1, idx);
+      render();
+    }
+    setTimeout(()=>done(idx!==-1), idx!==-1?500:150);
+  }, 550);
 }
 
 function resolveBurnSuccess(ownerIdx, slotIdx){
@@ -649,14 +682,20 @@ function resolveBurnSuccess(ownerIdx, slotIdx){
   toDiscard(card);
 }
 
+// Closes the human's burn window and continues the game.
+function finishHumanBurn(burned){
+  const done = S.pendingBurn && S.pendingBurn.onDone;
+  S.pendingBurn = null;
+  render();
+  if(done) done(burned);
+}
+
 function onBurnOfferAccept(){
-  S.pendingBurn = {reactingIdx:0, stage:'pick'};
+  S.pendingBurn.stage = 'pick';
   render();
 }
 function onBurnOfferSkip(){
-  S.pendingBurn = null;
-  render();
-  endTurn();
+  finishHumanBurn(false);
 }
 function resolveBurnAttempt(slotIdx){
   const topCard = S.discard[S.discard.length-1];
@@ -671,15 +710,14 @@ function resolveBurnAttempt(slotIdx){
     toDiscard(myCard);
     pushLog(`Burn failed — that wasn't a ${topCard.rank}. Your card is discarded and the ${topCard.rank} takes its place, face-down.`);
   }
-  S.pendingBurn = null;
-  endTurn(); // the turn passes straight to you, the burner
+  finishHumanBurn(true);
 }
 
 function callJalal(playerIdx){
   S.callerIndex = playerIdx;
   const otherIdx = playerIdx===0?1:0;
   S.finalTurnFor = otherIdx;
-  pushLog(`${S.players[playerIdx].name} calls <b style="color:var(--gold-bright)">JALAL!</b> ${S.players[otherIdx].name} gets one final turn.`);
+  pushLog(`${S.players[playerIdx].name} calls <b style="color:var(--gold-bright)">JALAL!</b> ${otherIdx===0?'You get':S.players[otherIdx].name+' gets'} one final turn.`);
   render();
   startTurn(otherIdx);
 }
@@ -764,8 +802,6 @@ function aiTakeTurn(){
     const knownFrac = aiKnownFraction();
     const threshold = Math.max(6, activeCount(ai.grid)*3);
     if(S.turnCount>=3 && knownFrac>=0.65 && estSum<=threshold){
-      pushLog(`AI Opponent calls <b style="color:var(--gold-bright)">JALAL!</b>`);
-      render();
       setTimeout(()=>callJalal(1), 500);
       return;
     }
@@ -792,22 +828,6 @@ function aiTakeTurn(){
   setTimeout(()=>{
     const card = drawFromDeck();
     pushLog(`AI Opponent draws from the deck.`);
-
-    // 3a. Check for a known match
-    let matchIdx = -1;
-    ai.grid.forEach((c,i)=>{
-      if(matchIdx===-1 && c && S.aiKnownOwnIds.has(c.id) && c.rank===card.rank) matchIdx = i;
-    });
-    if(matchIdx!==-1){
-      setTimeout(()=>{
-        pushLog(`AI Opponent recognizes a match and discards two cards!`);
-        ai.grid[matchIdx] = null;
-        toDiscard(card);
-        render();
-        finishAiTurn();
-      },600);
-      return;
-    }
 
     // 3b. Power card
     if(isPower(card.rank)){
@@ -1138,7 +1158,9 @@ function renderControls(){
   if(S.pendingBurn && S.pendingBurn.reactingIdx===0){
     const topRank = S.discard[S.discard.length-1].rank;
     if(!S.pendingBurn.stage){
-      centerInfo.textContent = `A ${topRank} was just discarded. Burn a matching card from your grid?`;
+      centerInfo.textContent = (S.pendingBurn.opening
+        ? `The opening card is a ${topRank}. Burn a matching card from your grid?`
+        : `A ${topRank} was just discarded. Burn a matching card from your grid?`) + ` (Burning uses your turn.)`;
       const b1=document.createElement('button');
       b1.className='action primary'; b1.textContent='Burn a Match';
       b1.onclick=onBurnOfferAccept;
@@ -1150,7 +1172,7 @@ function renderControls(){
       centerInfo.textContent = `Tap one of your cards to burn as a ${topRank}.`;
       const cancel=document.createElement('button');
       cancel.className='action ghost'; cancel.textContent='Cancel';
-      cancel.onclick=()=>{ S.pendingBurn=null; render(); endTurn(); };
+      cancel.onclick=onBurnOfferSkip;
       el.appendChild(cancel);
     }
     return;
@@ -1206,10 +1228,6 @@ function renderControls(){
         bp.onclick=onUsePowerClick;
         el.appendChild(bp);
       }
-      const bm=document.createElement('button');
-      bm.className='action'; bm.textContent='Attempt Match';
-      bm.onclick=onToggleMatchMode;
-      el.appendChild(bm);
       const bd=document.createElement('button');
       bd.className='action ghost'; bd.textContent='Discard';
       bd.onclick=onDiscardDrawnClick;
@@ -1386,7 +1404,7 @@ function showRulesOverlay(){
       <p>Each player starts with 4 cards face-down. You get 5 seconds to peek at your bottom two before the round starts.</p>
       <h3>Your Turn</h3>
       <ul>
-        <li><b>Draw from the Deck</b> (private): swap it into your grid, use its power (if rank 7&ndash;13), attempt a Match, or discard it.</li>
+        <li><b>Draw from the Deck</b> (private): swap it into your grid, use its power (if rank 7&ndash;13), or discard it. You can't burn on a card you drew yourself.</li>
         <li><b>Take the Discard</b> (public): you must swap it into your grid.</li>
         <li><b>Call Jalal!</b> instead of drawing, if you think you have the lowest sum. Your grid locks, your opponent gets one final turn, then all cards are revealed. If you don't have the lowest sum, your total is doubled!</li>
       </ul>
@@ -1398,12 +1416,10 @@ function showRulesOverlay(){
         <li><b>12 &mdash; Blind Swap:</b> swap one of your cards with an opponent's, without looking.</li>
         <li><b>13 &mdash; Give:</b> hand one of your cards to your opponent (fills an empty gap in their grid, or adds a new one, max 6 cards).</li>
       </ul>
-      <h3>Matching</h3>
-      <p>After drawing from the deck, if you believe a specific grid slot matches the drawn card's rank, attempt a Match. Correct &mdash; both cards discarded, leaving an empty gap. Wrong &mdash; forced swap: the drawn card replaces your guess.</p>
       <h3>Burning</h3>
-      <p>Whenever a card lands face-up on the discard pile, the other player gets one chance to "burn" a card of their own with the same rank against it. Correct &mdash; your card joins the discard pile too, leaving an empty gap in your grid. Wrong &mdash; your card is discarded instead, and the top discard card takes its place in your grid, face-down.</p>
+      <p>You can burn only on a card your opponent discards, or on the face-up opening card at the start of the round. You get one chance to "burn" a card of your own with the same rank against it. Burning uses your turn &mdash; your opponent plays next. Correct &mdash; your card joins the discard pile too, leaving an empty gap in your grid. Wrong &mdash; your card is discarded instead, and the top discard card takes its place in your grid, face-down.</p>
       <h3>Empty Slots</h3>
-      <p>Whenever a card leaves your grid (Trash, a successful Match, or a successful Burn), it just leaves an empty gap &mdash; every other card keeps its exact position, so your memory stays reliable. A received Give fills an empty gap first, if you have one.</p>
+      <p>Whenever a card leaves your grid (Trash or a successful Burn), it just leaves an empty gap &mdash; every other card keeps its exact position, so your memory stays reliable. A received Give fills an empty gap first, if you have one.</p>
       <h3>Scoring</h3>
       <p>Each round, your grid sum is added to your running total. First to ${CALL_TARGET} ends the match &mdash; lowest total wins.</p>
       <div class="controls" style="margin-top:14px;"><button class="action primary" id="closeRules">Got it</button></div>
