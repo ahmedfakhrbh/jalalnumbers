@@ -569,7 +569,19 @@ function openingBurn(){
   render();
 }
 
+// A player with no cards left ends the round on the spot.
+function endRoundIfSomeoneEmpty(){
+  if(S.view!=='playing') return false;
+  const emptyIdx = S.players.findIndex(p=>activeCount(p.grid)===0);
+  if(emptyIdx===-1) return false;
+  S.pendingBurn = null;
+  pushLog(`${emptyIdx===0?'You have':S.players[emptyIdx].name+' has'} no cards left — the round ends!`);
+  triggerReveal();
+  return true;
+}
+
 function startTurn(playerIdx){
+  if(endRoundIfSomeoneEmpty()) return;
   S.current = playerIdx;
   S.hasDrawnThisTurn = false;
   S.drawn = null;
@@ -618,6 +630,7 @@ function giveCardTo(receiverIdx, card){
 /* ============ TURN ENDING / ROUND FLOW ============ */
 function endTurn(nextIdx){
   S.turnCount++;
+  if(endRoundIfSomeoneEmpty()) return;
   // If this turn was the designated final turn, go straight to reveal
   if(S.finalTurnFor === S.current){
     triggerReveal();
@@ -632,6 +645,7 @@ function endTurn(nextIdx){
 // whatever now sits on top of the discard pile, before the turn passes.
 // Burning uses the burner's turn: if they burn, the acting player goes again.
 function checkBurnThenEndTurn(actingIdx){
+  if(endRoundIfSomeoneEmpty()) return;
   const reactingIdx = actingIdx===0?1:0;
   if(S.callerIndex===reactingIdx){ endTurn(); return; } // locked grid can't react
   if(!S.discard.length){ endTurn(); return; }
@@ -1011,6 +1025,7 @@ function onGridSlotClick(ownerIdx, slotIdx){
   }
   // Swap (deck draw or discard draw) — may target an empty slot too
   if(S.drawn && ownerIdx===0){
+    if(S.players[0].grid[slotIdx]===null) return; // gaps stay empty: swap only
     performHumanSwap(slotIdx);
     return;
   }
@@ -1119,7 +1134,7 @@ function renderGrid(containerId, ownerIdx){
   } else if(S.matchMode && ownerIdx===0){
     selectable = (i)=> grid[i]!==null;
   } else if(S.drawn && ownerIdx===0 && S.view==='playing'){
-    selectable = ()=>true; // empty slots can receive the drawn card too
+    selectable = (i)=> grid[i]!==null; // swap only — empty gaps stay empty
   }
 
   el.innerHTML = grid.map((card,i)=>{
@@ -1235,7 +1250,7 @@ function renderControls(){
     }
     const hint=document.createElement('div');
     hint.style.cssText='width:100%;text-align:center;font-size:11.5px;color:var(--cream-dim);margin-top:2px;';
-    hint.textContent='Tap a card in your grid below to swap it in.';
+    hint.textContent='Tap one of your cards below to swap it in.';
     el.appendChild(hint);
   }
 }
@@ -1419,7 +1434,7 @@ function showRulesOverlay(){
       <h3>Burning</h3>
       <p>You can burn only on a card your opponent discards, or on the face-up opening card at the start of the round. You get one chance to "burn" a card of your own with the same rank against it. Burning uses your turn &mdash; your opponent plays next. Correct &mdash; your card joins the discard pile too, leaving an empty gap in your grid. Wrong &mdash; your card is discarded instead, and the top discard card takes its place in your grid, face-down.</p>
       <h3>Empty Slots</h3>
-      <p>Whenever a card leaves your grid (Trash or a successful Burn), it just leaves an empty gap &mdash; every other card keeps its exact position, so your memory stays reliable. A received Give fills an empty gap first, if you have one.</p>
+      <p>Whenever a card leaves your grid (Trash or a successful Burn), it just leaves an empty gap &mdash; every other card keeps its exact position, so your memory stays reliable. Gaps stay empty: a drawn card can only be swapped with a card you still have. (A received Give fills an empty gap first, if you have one.) If a player has no cards left, the round ends immediately.</p>
       <h3>Scoring</h3>
       <p>Each round, your grid sum is added to your running total. First to ${CALL_TARGET} ends the match &mdash; lowest total wins.</p>
       <div class="controls" style="margin-top:14px;"><button class="action primary" id="closeRules">Got it</button></div>

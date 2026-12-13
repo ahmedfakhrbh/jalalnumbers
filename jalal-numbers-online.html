@@ -327,9 +327,13 @@ function reshuffleDraft(){
 }
 
 /* ============ TURN ADVANCEMENT ============ */
+function someoneOutOfCards(grids){
+  return S.playerOrder.some(pid=>(grids[pid]||[]).every(c=>c===null));
+}
 function computeTurnAdvanceFields(){
   const order = S.playerOrder;
   const n = order.length;
+  if(someoneOutOfCards(S.grids)) return computeReveal(); // a player with no cards ends the round
   if(S.callerIndex!==null){
     const q = (S.finalTurnQueue||[]).slice();
     if(q.length>0){
@@ -391,7 +395,7 @@ function maybeOpenBurnWindow(){
   const order = S.playerOrder;
   const callerPid = S.callerIndex!==null ? order[S.callerIndex] : null;
   const eligible = order.filter(pid => pid!==myId && pid!==callerPid);
-  if(eligible.length===0 || !S.discard.length){
+  if(eligible.length===0 || !S.discard.length || someoneOutOfCards(S.grids)){
     const fields = computeTurnAdvanceFields();
     roomRef.update(fields);
     return;
@@ -466,6 +470,7 @@ function resolveBurnWindow(burnResult){
 // Same as computeTurnAdvanceFields but must reflect the just-modified grids in `draft`
 // (only affects the reveal path, which reads S.grids — so recompute reveal off draft too)
 function computeTurnAdvanceFieldsFromDraft(){
+  if(someoneOutOfCards(draft.grids)){ const saved=S.grids; S.grids=draft.grids; const r=computeReveal(); S.grids=saved; return r; }
   if(S.callerIndex!==null){
     const q = (S.finalTurnQueue||[]).slice();
     if(q.length>0){ const next=q.shift(); return {current:next, finalTurnQueue:q}; }
@@ -567,6 +572,7 @@ function onGridSlotClick(ownerId, idx){
     return;
   }
   if(myTurnState.drawn && ownerId===myId){
+    if(draft.grids[myId][idx]===null) return; // gaps stay empty: swap only
     performMySwap(idx);
     return;
   }
@@ -665,7 +671,7 @@ function renderGridFor(pid, containerId){
   } else if(myTurnState && myTurnState.matchMode && pid===myId){
     selectable = (i)=>grid[i]!==null;
   } else if(myTurnState && myTurnState.drawn && pid===myId){
-    selectable = ()=>true;
+    selectable = (i)=>grid[i]!==null; // swap only — empty gaps stay empty
   }
   el.innerHTML = grid.map((card,i)=>{
     if(card===null){
@@ -954,7 +960,7 @@ function showRulesOverlay(){
     <h3>Burning</h3>
     <p>Whenever a card lands on the discard pile — including the face-up opening card — everyone except the discarder (and the locked caller) can try to Burn a same-rank card of their own against it. Right: your card is discarded too, leaving a gap. Wrong: your card is discarded and the top discard takes its place, face-down. Burning uses your turn — if you'd be next, you're skipped.</p>
     <h3>Empty Slots</h3>
-    <p>Removed cards just leave an empty gap — nothing else ever shifts position, so your memory stays reliable.</p>
+    <p>Removed cards just leave an empty gap — nothing else ever shifts position, so your memory stays reliable. Gaps stay empty: a drawn card can only be swapped with a card you still have. If a player has no cards left, the round ends immediately.</p>
     <h3>Scoring</h3><p>Each round's sum adds to your running total. First to ${CALL_TARGET} ends the match — lowest total wins.</p>
     <div class="controls" style="margin-top:14px;"><button class="action primary" id="closeRules">Got it</button></div>
   </div></div>`;
