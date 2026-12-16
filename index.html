@@ -216,6 +216,26 @@
     50%{filter:brightness(1.18);}
   }
 
+  /* Briefly marks a slot the opponent just touched, without revealing it */
+  .card-slot.flash{position:relative;animation: flashSlot .55s 5 alternate ease-in-out;}
+  .card-slot.flash .card-back,
+  .card-slot.flash .card-front,
+  .card-slot.flash.empty-slot{
+    border-color:#8fe3ff;
+    box-shadow:0 0 0 3px #8fe3ff, 0 0 18px 4px rgba(143,227,255,.55);
+  }
+  .card-slot.flash::after{
+    content:attr(data-flash);
+    position:absolute;left:50%;bottom:-9px;transform:translateX(-50%);
+    background:#8fe3ff;color:#06231d;
+    font:700 10px 'Inter',sans-serif;letter-spacing:.06em;text-transform:uppercase;
+    padding:2px 7px;border-radius:999px;white-space:nowrap;z-index:3;
+  }
+  @keyframes flashSlot{
+    from{transform:scale(1);}
+    to{transform:scale(1.07);}
+  }
+
   .empty-slot-hint{
     grid-column:1/-1;
     font-size:12px;color:var(--cream-dim);opacity:.7;
@@ -518,6 +538,7 @@ function startRound(){
   S.callerIndex = null;
   S.finalTurnFor = null; // index of player who must take the single final turn
   S.log = [];
+  S.flash = [];
   S.view = 'peek';
 
   render();
@@ -619,12 +640,33 @@ function placeInGrid(playerIdx, idx, newCard){
 }
 // Hands a card to a player: fills their first empty gap, or adds a new
 // slot if they have room (max 6 active cards). Returns false if full.
+// Returns the slot the card landed in, or -1 if the grid is full.
 function giveCardTo(receiverIdx, card){
   const grid = S.players[receiverIdx].grid;
   const gapIdx = grid.findIndex(c=>c===null);
-  if(gapIdx!==-1){ grid[gapIdx]=card; return true; }
-  if(grid.length<MAX_GRID){ grid.push(card); return true; }
-  return false;
+  if(gapIdx!==-1){ grid[gapIdx]=card; return gapIdx; }
+  if(grid.length<MAX_GRID){ grid.push(card); return grid.length-1; }
+  return -1;
+}
+
+/* ============ SHOWING WHICH SLOT WAS TOUCHED ============ */
+// Grids are 2 columns wide: 0 1 / 2 3 / 4 5
+function slotName(idx){
+  const row = ['top','bottom','third-row'][Math.floor(idx/2)] || 'extra';
+  return row+'-'+(idx%2===0?'left':'right');
+}
+// Glow the given slots (face-down, nothing revealed) for a few seconds.
+function flashSlots(slots, label){
+  const until = Date.now()+2800;
+  S.flash = (S.flash||[]).filter(f=>f.until>Date.now())
+    .concat(slots.map(([ownerIdx,idx])=>({ownerIdx, idx, label, until})));
+  setTimeout(render, 2850);
+}
+function flashFor(ownerIdx, idx){
+  if(!S.flash) return null;
+  const now = Date.now();
+  const f = S.flash.find(f=>f.ownerIdx===ownerIdx && f.idx===idx && f.until>now);
+  return f ? f.label : null;
 }
 
 /* ============ TURN ENDING / ROUND FLOW ============ */
@@ -681,8 +723,9 @@ function aiBurnCheck(done){
       if(idx===-1 && c && S.aiKnownOwnIds.has(c.id) && c.rank===topRank) idx=i;
     });
     if(idx!==-1){
-      pushLog(`AI Opponent burns a matching <b>${topRank}</b>!`);
+      pushLog(`AI Opponent burns their ${slotName(idx)} card — a matching <b>${topRank}</b>!`);
       resolveBurnSuccess(1, idx);
+      flashSlots([[1,idx]], 'Burned');
       render();
     }
     setTimeout(()=>done(idx!==-1), idx!==-1?500:150);
@@ -830,8 +873,9 @@ function aiTakeTurn(){
   if(discardIsGood){
     setTimeout(()=>{
       const card = S.discard.pop();
-      pushLog(`AI Opponent takes the <b>${card.rank}</b> from the discard pile.`);
+      pushLog(`AI Opponent takes the <b>${card.rank}</b> from the discard pile and puts it in their ${slotName(worstIdx0)} slot.`);
       placeInGrid(1, worstIdx0, card);
+      flashSlots([[1,worstIdx0]], 'Swapped');
       S.aiKnownOwnIds.add(card.id);
       finishAiTurn();
     }, 600);
@@ -868,8 +912,9 @@ function aiTakeTurn(){
     const wVal = aiValue(ai.grid[wIdx],true);
     if(card.rank < wVal){
       setTimeout(()=>{
-        pushLog(`AI Opponent swaps the drawn card into their grid.`);
+        pushLog(`AI Opponent swaps the drawn card into their ${slotName(wIdx)} slot.`);
         placeInGrid(1, wIdx, card);
+        flashSlots([[1,wIdx]], 'Swapped');
         S.aiKnownOwnIds.add(card.id);
         finishAiTurn();
       },600);
@@ -891,19 +936,22 @@ function aiUsePower(rank){
     const idx = aiFirstUnknownSlot(ai.grid,true);
     if(idx===-1) return;
     S.aiKnownOwnIds.add(ai.grid[idx].id);
-    pushLog(`AI Opponent peeks at one of their own cards.`);
+    pushLog(`AI Opponent peeks at their ${slotName(idx)} card.`);
+    flashSlots([[1,idx]], 'Peeked');
   } else if(rank===9||rank===10){
     const idx = aiFirstUnknownSlot(human.grid,false);
     if(idx===-1) return;
     S.aiKnownOppIds.add(human.grid[idx].id);
-    pushLog(`AI Opponent spies on one of your cards.`);
+    pushLog(`AI Opponent spies on your ${slotName(idx)} card.`);
+    flashSlots([[0,idx]], 'Spied');
   } else if(rank===11){
     const idx = aiWorstSlot(ai.grid,true);
     if(idx===-1) return;
     const removed = ai.grid[idx];
     ai.grid[idx] = null;
     toDiscard(removed);
-    pushLog(`AI Opponent trashes one of their own cards, shrinking their grid.`);
+    pushLog(`AI Opponent trashes their ${slotName(idx)} card.`);
+    flashSlots([[1,idx]], 'Trashed');
   } else if(rank===12){
     const aIdx = aiWorstSlot(ai.grid,true);
     if(aIdx===-1) return;
@@ -914,7 +962,8 @@ function aiUsePower(rank){
       if(v<bestVal){bestVal=v; hIdx=i;}
     });
     if(hIdx===-1) return;
-    pushLog(`AI Opponent blindly swaps one of their cards with one of yours!`);
+    pushLog(`AI Opponent blindly swaps their ${slotName(aIdx)} card with your ${slotName(hIdx)} card!`);
+    flashSlots([[1,aIdx],[0,hIdx]], 'Swapped');
     const tmp = ai.grid[aIdx];
     ai.grid[aIdx] = human.grid[hIdx];
     human.grid[hIdx] = tmp;
@@ -924,10 +973,11 @@ function aiUsePower(rank){
     const idx = aiWorstSlot(ai.grid,true);
     if(idx===-1) return;
     const card = ai.grid[idx];
-    const success = giveCardTo(0, card);
-    if(success){
+    const landed = giveCardTo(0, card);
+    if(landed!==-1){
       ai.grid[idx] = null;
-      pushLog(`AI Opponent gives you one of their cards! Your grid grows.`);
+      pushLog(`AI Opponent gives you their ${slotName(idx)} card — it lands in your ${slotName(landed)} slot.`);
+      flashSlots([[1,idx],[0,landed]], 'Given');
     } else {
       pushLog(`AI Opponent tries to give you a card, but your grid is full — it has no effect.`);
     }
@@ -1060,7 +1110,7 @@ function resolvePower(){
   } else if(rank===13){
     const idx = picks[0];
     const card = human.grid[idx];
-    const success = giveCardTo(1, card);
+    const success = giveCardTo(1, card)!==-1;
     if(success){
       human.grid[idx] = null;
       pushLog("You gave one of your cards to the AI Opponent.");
@@ -1140,13 +1190,15 @@ function renderGrid(containerId, ownerIdx){
   el.innerHTML = grid.map((card,i)=>{
     if(card===null){
       const sel = selectable(i);
-      return `<div class="card-slot empty-slot ${sel?'selectable':''}" data-owner="${ownerIdx}" data-idx="${i}"></div>`;
+      const fl = flashFor(ownerIdx, i);
+      return `<div class="card-slot empty-slot ${sel?'selectable':''} ${fl?'flash':''}" ${fl?`data-flash="${fl}"`:''} data-owner="${ownerIdx}" data-idx="${i}"></div>`;
     }
     const isTemp = S.tempReveal && S.tempReveal.ownerIdx===ownerIdx && S.tempReveal.slotIdx===i;
     const isFinalReveal = S.view==='reveal' || S.view==='gameover';
     const flipped = isTemp || isFinalReveal;
     const sel = selectable(i);
-    return `<div class="card-slot ${sel?'selectable':''}" data-owner="${ownerIdx}" data-idx="${i}">
+    const fl = flashFor(ownerIdx, i);
+    return `<div class="card-slot ${sel?'selectable':''} ${fl?'flash':''}" ${fl?`data-flash="${fl}"`:''} data-owner="${ownerIdx}" data-idx="${i}">
       <div class="card ${flipped?'flipped':''}">
         ${cardBackHTML()}
         ${cardFrontHTML(card)}

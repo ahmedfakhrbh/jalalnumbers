@@ -55,6 +55,11 @@
   .card-slot.selectable .card-back, .card-slot.selectable .card-front, .card-slot.empty-slot.selectable{border-color:var(--gold-bright);box-shadow:0 0 0 2px var(--gold-bright), 0 6px 14px rgba(0,0,0,.4);cursor:pointer;}
   .card-slot.selectable{animation:pulseSlot 1.4s infinite ease-in-out;}
   @keyframes pulseSlot{0%,100%{filter:brightness(1);}50%{filter:brightness(1.18);}}
+  /* Briefly marks a slot someone just touched, without revealing it */
+  .card-slot.flash{position:relative;animation:flashSlot .55s 5 alternate ease-in-out;}
+  .card-slot.flash .card-back,.card-slot.flash .card-front,.card-slot.flash.empty-slot{border-color:#8fe3ff;box-shadow:0 0 0 3px #8fe3ff,0 0 18px 4px rgba(143,227,255,.55);}
+  .card-slot.flash::after{content:attr(data-flash);position:absolute;left:50%;bottom:-9px;transform:translateX(-50%);background:#8fe3ff;color:#06231d;font:700 10px 'Inter',sans-serif;letter-spacing:.06em;text-transform:uppercase;padding:2px 7px;border-radius:999px;white-space:nowrap;z-index:3;}
+  @keyframes flashSlot{from{transform:scale(1);}to{transform:scale(1.07);}}
 
   .middle-row{display:flex;align-items:center;justify-content:center;gap:20px;margin:14px 0;position:relative;}
   .pile{display:flex;flex-direction:column;align-items:center;gap:6px;}
@@ -222,12 +227,29 @@ function placeInGrid(d, pid, idx, card){
   if(old) d.discard.push(old);
   grid[idx] = card;
 }
+// Returns the slot the card landed in, or -1 if the grid is full.
 function giveCardTo(d, pid, card){
   const grid = d.grids[pid];
   const gap = grid.findIndex(c=>c===null);
-  if(gap!==-1){ grid[gap]=card; return true; }
-  if(grid.length<MAX_GRID){ grid.push(card); return true; }
-  return false;
+  if(gap!==-1){ grid[gap]=card; return gap; }
+  if(grid.length<MAX_GRID){ grid.push(card); return grid.length-1; }
+  return -1;
+}
+// Grids are 2 columns wide: 0 1 / 2 3 / 4 5
+function slotName(idx){
+  const row = ['top','bottom','third-row'][Math.floor(idx/2)] || 'extra';
+  return row+'-'+(idx%2===0?'left':'right');
+}
+// Mark slots in the draft so every player sees them glow (face-down) after commit.
+function touch(slots, label){ draft.touched = {slots: slots.map(([pid,idx])=>({pid,idx})), label}; }
+// Local glow timing: starts when this device first sees a new lastTouched.
+let seenTouchedAt = null, touchedUntil = 0;
+function flashFor(pid, idx){
+  const t = S.lastTouched;
+  if(!t || !t.slots) return null;
+  if(t.at!==seenTouchedAt){ seenTouchedAt=t.at; touchedUntil=Date.now()+2800; setTimeout(render, 2850); }
+  if(Date.now()>touchedUntil) return null;
+  return t.slots.some(x=>x.pid===pid && x.idx===idx) ? t.label : null;
 }
 
 /* ============ ROOM CODE ============ */
@@ -296,7 +318,7 @@ function startGame(){
   const discard=[deck.pop()];
   roomRef.update({
     status:'playing', round:(S.round||0)+1, deck, discard, grids,
-    current:0, callerIndex:null, finalTurnQueue:null, turnCount:0,
+    current:0, callerIndex:null, finalTurnQueue:null, turnCount:0, lastTouched:null,
     // The face-up opening card can be burned by anyone (window opens after the 5s memorize phase)
     pendingBurn:{ rank: discard[0].rank, resolved:false, claimedBy:null, actingId:null, opening:true, deadline: Date.now()+5000+BURN_WINDOW_MS }, log:(S.log||[]).concat([`Round ${(S.round||0)+1} begins!`]).slice(-60)
   });
@@ -310,12 +332,13 @@ function newMatch(){
 
 /* ============ DRAFT LIFECYCLE ============ */
 function beginDraft(){
-  draft = { deck:(S.deck||[]).slice(), discard:(S.discard||[]).slice(), grids:{}, logAdds:[] };
+  draft = { deck:(S.deck||[]).slice(), discard:(S.discard||[]).slice(), grids:{}, logAdds:[], touched:null };
   Object.keys(S.grids).forEach(pid=>{ draft.grids[pid]=S.grids[pid].slice(); });
 }
 function commitDraft(extraFields){
   const newLog = (S.log||[]).concat(draft.logAdds).slice(-60);
   const updates = Object.assign({ deck:draft.deck, discard:draft.discard, grids:draft.grids, log:newLog }, extraFields||{});
+  if(draft.touched) updates.lastTouched = Object.assign({at: Date.now()+Math.random()}, draft.touched);
   return roomRef.update(updates);
 }
 function reshuffleDraft(){
@@ -446,12 +469,14 @@ function resolveBurnWindow(burnResult){
     if(myCard.rank === topCard.rank){
       grid[slotIdx]=null;
       draft.discard.push(myCard);
-      logs.push(`${nameOf(pid)} correctly burned a matching <b>${topCard.rank}</b>!`);
+      logs.push(`${nameOf(pid)} correctly burned their ${slotName(slotIdx)} card — a matching <b>${topCard.rank}</b>!`);
+      touch([[pid,slotIdx]], 'Burned');
     } else {
       draft.discard.pop();
       grid[slotIdx] = topCard;
       draft.discard.push(myCard);
-      logs.push(`${nameOf(pid)}'s burn failed — that wasn't a ${topCard.rank}. Their card is discarded and the ${topCard.rank} takes its place, face-down.`);
+      touch([[pid,slotIdx]], 'Burn failed');
+      logs.push(`${nameOf(pid)}'s burn failed on their ${slotName(slotIdx)} card — that wasn't a ${topCard.rank}. Their card is discarded and the ${topCard.rank} takes its place, face-down.`);
     }
   }
   draft.logAdds = logs;
@@ -583,23 +608,27 @@ function resolvePower(){
   if(rank===7||rank===8){
     const {pid, idx} = picks[0];
     revealTemporarily(pid, idx, 2600);
-    draft.logAdds.push(`${nameOf(myId)} peeked at one of their own cards.`);
+    draft.logAdds.push(`${nameOf(myId)} peeked at their ${slotName(idx)} card.`);
+    touch([[pid,idx]], 'Peeked');
   } else if(rank===9||rank===10){
     const {pid, idx} = picks[0];
     revealTemporarily(pid, idx, 2600);
-    draft.logAdds.push(`${nameOf(myId)} spied on one of ${nameOf(pid)}'s cards.`);
+    draft.logAdds.push(`${nameOf(myId)} spied on ${nameOf(pid)}'s ${slotName(idx)} card.`);
+    touch([[pid,idx]], 'Spied');
   } else if(rank===11){
     const {idx} = picks[0];
     const removed = draft.grids[myId][idx];
     draft.grids[myId][idx]=null;
     draft.discard.push(removed);
-    draft.logAdds.push(`${nameOf(myId)} trashed one of their own cards.`);
+    draft.logAdds.push(`${nameOf(myId)} trashed their ${slotName(idx)} card.`);
+    touch([[myId,idx]], 'Trashed');
   } else if(rank===12){
     const a = picks[0], b = picks[1];
     const tmp = draft.grids[a.pid][a.idx];
     draft.grids[a.pid][a.idx] = draft.grids[b.pid][b.idx];
     draft.grids[b.pid][b.idx] = tmp;
-    draft.logAdds.push(`${nameOf(myId)} performed a blind swap with ${nameOf(b.pid)} — nobody looked!`);
+    draft.logAdds.push(`${nameOf(myId)} blindly swapped their ${slotName(a.idx)} card with ${nameOf(b.pid)}'s ${slotName(b.idx)} card — nobody looked!`);
+    touch([[a.pid,a.idx],[b.pid,b.idx]], 'Swapped');
   } else if(rank===13){
     const {pid} = picks[0];
     const myGrid = draft.grids[myId];
@@ -607,8 +636,8 @@ function resolvePower(){
     if(gIdx===-1){ draft.logAdds.push(`${nameOf(myId)} had no card to give.`); }
     else {
       const card = myGrid[gIdx];
-      const success = giveCardTo(draft, pid, card);
-      if(success){ myGrid[gIdx]=null; draft.logAdds.push(`${nameOf(myId)} gave a card to ${nameOf(pid)}!`); }
+      const landed = giveCardTo(draft, pid, card);
+      if(landed!==-1){ myGrid[gIdx]=null; draft.logAdds.push(`${nameOf(myId)} gave their ${slotName(gIdx)} card to ${nameOf(pid)} — it lands in their ${slotName(landed)} slot.`); touch([[myId,gIdx],[pid,landed]], 'Given'); }
       else draft.logAdds.push(`${nameOf(pid)}'s grid is full — the Give has no effect.`);
     }
   }
@@ -642,7 +671,8 @@ function resolveMatchAttempt(idx){
 function performMySwap(idx){
   const {card, source} = myTurnState.drawn;
   placeInGrid(draft, myId, idx, card);
-  draft.logAdds.push(source==='discard' ? `${nameOf(myId)} swapped the discard card into their grid.` : `${nameOf(myId)} swapped the drawn card into their grid.`);
+  draft.logAdds.push(source==='discard' ? `${nameOf(myId)} swapped the discard card into their ${slotName(idx)} slot.` : `${nameOf(myId)} swapped the drawn card into their ${slotName(idx)} slot.`);
+  touch([[myId,idx]], 'Swapped');
   myTurnState.drawn=null;
   commitDraft({}).then(()=>afterActionCommitted());
 }
@@ -676,13 +706,15 @@ function renderGridFor(pid, containerId){
   el.innerHTML = grid.map((card,i)=>{
     if(card===null){
       const sel = selectable(i);
-      return `<div class="card-slot empty-slot ${sel?'selectable':''}" data-owner="${pid}" data-idx="${i}"></div>`;
+      const fl = flashFor(pid, i);
+      return `<div class="card-slot empty-slot ${sel?'selectable':''} ${fl?'flash':''}" ${fl?`data-flash="${fl}"`:''} data-owner="${pid}" data-idx="${i}"></div>`;
     }
     const isTemp = tempRevealLocal && tempRevealLocal.pid===pid && tempRevealLocal.idx===i;
     const isFinal = S.status==='reveal'||S.status==='gameover';
     const flipped = isTemp || isFinal || (pid===myId && S.status==='playing' && !finishedPeek);
     const sel = selectable(i);
-    return `<div class="card-slot ${sel?'selectable':''}" data-owner="${pid}" data-idx="${i}">
+    const fl = flashFor(pid, i);
+    return `<div class="card-slot ${sel?'selectable':''} ${fl?'flash':''}" ${fl?`data-flash="${fl}"`:''} data-owner="${pid}" data-idx="${i}">
       <div class="card ${flipped?'flipped':''}">${cardBackHTML()}${cardFrontHTML(card)}</div>
     </div>`;
   }).join('');
