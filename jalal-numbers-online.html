@@ -60,6 +60,15 @@
   .card-slot.flash .card-back,.card-slot.flash .card-front,.card-slot.flash.empty-slot{border-color:#8fe3ff;box-shadow:0 0 0 3px #8fe3ff,0 0 18px 4px rgba(143,227,255,.55);}
   .card-slot.flash::after{content:attr(data-flash);position:absolute;left:50%;bottom:-9px;transform:translateX(-50%);background:#8fe3ff;color:#06231d;font:700 10px 'Inter',sans-serif;letter-spacing:.06em;text-transform:uppercase;padding:2px 7px;border-radius:999px;white-space:nowrap;z-index:3;}
   @keyframes flashSlot{from{transform:scale(1);}to{transform:scale(1.07);}}
+  /* Face-up cards shown on the end-of-round screen */
+  .mini-grid{display:grid;grid-template-columns:repeat(2,40px);gap:5px;justify-content:center;}
+  .mini-card{width:40px;height:56px;border-radius:7px;background:linear-gradient(160deg,#f6efe0,#e9dcc0);
+    border:1px solid var(--gold,#c9a54a);color:#1c1408;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    font:700 18px 'Space Grotesk',sans-serif;line-height:1;}
+  .mini-card small{font:700 6.5px 'Inter',sans-serif;color:var(--danger,#b4432f);text-transform:uppercase;margin-top:3px;letter-spacing:.03em;text-align:center;}
+  .mini-card.empty{background:none;border:1px dashed rgba(233,220,192,.3);}
+  .sum-note{font-size:10.5px;color:var(--danger-bright,#e2735f);margin-top:-4px;}
+
 
   .middle-row{display:flex;align-items:center;justify-content:center;gap:20px;margin:14px 0;position:relative;}
   .pile{display:flex;flex-direction:column;align-items:center;gap:6px;}
@@ -242,15 +251,22 @@ function slotName(idx){
 }
 // Mark slots in the draft so every player sees them glow (face-down) after commit.
 function touch(slots, label){ draft.touched = {slots: slots.map(([pid,idx])=>({pid,idx})), label}; }
-// Local glow timing: starts when this device first sees a new lastTouched.
-let seenTouchedAt = null, touchedUntil = 0;
+// The latest touched slots stay marked until someone's next action replaces them.
 function flashFor(pid, idx){
   const t = S.lastTouched;
-  if(!t || !t.slots) return null;
-  if(t.at!==seenTouchedAt){ seenTouchedAt=t.at; touchedUntil=Date.now()+2800; setTimeout(render, 2850); }
-  if(Date.now()>touchedUntil) return null;
+  if(!t || !t.slots || S.status!=='playing') return null;
   return t.slots.some(x=>x.pid===pid && x.idx===idx) ? t.label : null;
 }
+// Face-up mini version of a grid, for the end-of-round screen
+function miniGridHTML(grid){
+  // Firebase may hand back a grid with gaps as an object keyed by slot number
+  if(grid && !Array.isArray(grid)){ const o=grid; grid=[]; Object.keys(o).forEach(k=>grid[+k]=o[k]); }
+  grid = Array.from(grid||[], c=>c||null);
+  return `<div class="mini-grid">${grid.map(c=> c
+    ? `<div class="mini-card">${c.rank}<small>${isPower(c.rank)?POWER_LABELS[c.rank]:''}</small></div>`
+    : `<div class="mini-card empty"></div>`).join('')}</div>`;
+}
+
 
 /* ============ ROOM CODE ============ */
 function randomCode(){
@@ -938,7 +954,9 @@ function showRevealOverlay(){
     <div class="reveal-grid" style="display:flex;justify-content:center;gap:18px;margin:14px 0;flex-wrap:wrap;">
       ${order.map(pid=>`<div style="display:flex;flex-direction:column;align-items:center;gap:6px;">
         <div style="font-family:'Cinzel',serif;font-size:12px;color:var(--cream-dim);text-transform:uppercase;">${nameOf(pid)}${pid===myId?' (you)':''}</div>
+        ${miniGridHTML(S.grids && S.grids[pid])}
         <div style="font-family:'Space Grotesk',sans-serif;font-size:26px;font-weight:700;color:${penalty[pid]?'var(--danger-bright)':'var(--gold-bright)'};">${sums[pid]}</div>
+        ${penalty[pid]?'<div class="sum-note">doubled — Jalal call failed</div>':''}
       </div>`).join('')}
     </div>
     <div class="winner-banner">${winners.length>1?'Tie between '+winners.map(nameOf).join(' & '):nameOf(winners[0])+' won the round!'}</div>

@@ -363,6 +363,15 @@
   .reveal-col .name{font-family:'Cinzel',serif;font-size:12px;letter-spacing:1px;color:var(--cream-dim);text-transform:uppercase;}
   .reveal-col .sum{font-family:'Space Grotesk',sans-serif;font-size:26px;font-weight:700;color:var(--gold-bright);}
   .reveal-col .sum.penalty{color:var(--danger-bright);}
+  /* Face-up cards shown on the end-of-round screen */
+  .mini-grid{display:grid;grid-template-columns:repeat(2,40px);gap:5px;justify-content:center;}
+  .mini-card{width:40px;height:56px;border-radius:7px;background:linear-gradient(160deg,#f6efe0,#e9dcc0);
+    border:1px solid var(--gold,#c9a54a);color:#1c1408;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    font:700 18px 'Space Grotesk',sans-serif;line-height:1;}
+  .mini-card small{font:700 6.5px 'Inter',sans-serif;color:var(--danger,#b4432f);text-transform:uppercase;margin-top:3px;letter-spacing:.03em;text-align:center;}
+  .mini-card.empty{background:none;border:1px dashed rgba(233,220,192,.3);}
+  .sum-note{font-size:10.5px;color:var(--danger-bright,#e2735f);margin-top:-4px;}
+
   .winner-banner{
     font-family:'Cinzel',serif;color:var(--gold-bright);font-size:17px;margin:10px 0;letter-spacing:.5px;
   }
@@ -655,19 +664,24 @@ function slotName(idx){
   const row = ['top','bottom','third-row'][Math.floor(idx/2)] || 'extra';
   return row+'-'+(idx%2===0?'left':'right');
 }
-// Glow the given slots (face-down, nothing revealed) for a few seconds.
+// Mark the given slots (face-down, nothing revealed). The marks stay until
+// the opponent's next action replaces them, or until you make your move.
 function flashSlots(slots, label){
-  const until = Date.now()+2800;
-  S.flash = (S.flash||[]).filter(f=>f.until>Date.now())
-    .concat(slots.map(([ownerIdx,idx])=>({ownerIdx, idx, label, until})));
-  setTimeout(render, 2850);
+  S.flash = slots.map(([ownerIdx,idx])=>({ownerIdx, idx, label}));
 }
+function clearFlash(){ S.flash = []; }
 function flashFor(ownerIdx, idx){
-  if(!S.flash) return null;
-  const now = Date.now();
-  const f = S.flash.find(f=>f.ownerIdx===ownerIdx && f.idx===idx && f.until>now);
+  if(!S.flash || S.view!=='playing') return null;
+  const f = S.flash.find(f=>f.ownerIdx===ownerIdx && f.idx===idx);
   return f ? f.label : null;
 }
+// Face-up mini version of a grid, for the end-of-round screen
+function miniGridHTML(grid){
+  return `<div class="mini-grid">${(grid||[]).map(c=> c
+    ? `<div class="mini-card">${c.rank}<small>${isPower(c.rank)?POWER_LABELS[c.rank]:''}</small></div>`
+    : `<div class="mini-card empty"></div>`).join('')}</div>`;
+}
+
 
 /* ============ TURN ENDING / ROUND FLOW ============ */
 function endTurn(nextIdx){
@@ -748,6 +762,7 @@ function finishHumanBurn(burned){
 }
 
 function onBurnOfferAccept(){
+  clearFlash();
   S.pendingBurn.stage = 'pick';
   render();
 }
@@ -992,11 +1007,13 @@ function finishAiTurn(){
 /* ============ HUMAN ACTIONS ============ */
 function onCallJalalClick(){
   if(S.current!==0 || S.hasDrawnThisTurn) return;
+  clearFlash();
   callJalal(0);
 }
 
 function onDrawDeckClick(){
   if(S.current!==0 || S.hasDrawnThisTurn) return;
+  clearFlash();
   const card = drawFromDeck();
   S.drawn = {card, source:'deck'};
   S.hasDrawnThisTurn = true;
@@ -1007,6 +1024,7 @@ function onDrawDeckClick(){
 function onDrawDiscardClick(){
   if(S.current!==0 || S.hasDrawnThisTurn) return;
   if(S.discard.length===0) return;
+  clearFlash();
   const card = S.discard.pop();
   S.drawn = {card, source:'discard'};
   S.hasDrawnThisTurn = true;
@@ -1420,11 +1438,15 @@ function showRevealOverlay(){
       <div class="reveal-grid">
         <div class="reveal-col">
           <div class="name">You</div>
+          ${miniGridHTML(S.players[0].grid)}
           <div class="sum ${S.roundPenalty[0]?'penalty':''}">${hs}</div>
+          ${S.roundPenalty[0]?'<div class="sum-note">doubled — Jalal call failed</div>':''}
         </div>
         <div class="reveal-col">
           <div class="name">AI Opponent</div>
+          ${miniGridHTML(S.players[1].grid)}
           <div class="sum ${S.roundPenalty[1]?'penalty':''}">${as}</div>
+          ${S.roundPenalty[1]?'<div class="sum-note">doubled — Jalal call failed</div>':''}
         </div>
       </div>
       <div class="winner-banner">${winnerText}</div>
